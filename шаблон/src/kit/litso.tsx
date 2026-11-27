@@ -79,7 +79,8 @@ export function krupnost(k: Kusok, t: number, a: number, b: number, akcenty: num
 }
 
 /** лицо одного куска на отрезке [a, b] трека (b не позже живого конца — иначе стоп-кадр; kuski.py клип не дотягивает) */
-export const LitsoVid: React.FC<{ k: Kusok; t: number; a: number; b: number; akcenty?: number[]; fokus?: [number, number] }> = ({ k, t, a, b, akcenty = [], fokus }) => {
+/** file / transparent — тот же кусок другим файлом (вырезка человека .webm с альфой для текста за головой): кадр и крупность совпадают */
+export const LitsoVid: React.FC<{ k: Kusok; t: number; a: number; b: number; akcenty?: number[]; fokus?: [number, number]; file?: string; transparent?: boolean }> = ({ k, t, a, b, akcenty = [], fokus, file, transparent }) => {
   const end = Math.min(b, zhivoyDo(k));
   if (t < a || t >= end) return null;
   const s = krupnost(k, t, a, end, akcenty);
@@ -88,7 +89,7 @@ export const LitsoVid: React.FC<{ k: Kusok; t: number; a: number; b: number; akc
   const pan = k.camera === "side" ? lerp(10, -10, u) : 0;
   return (
     <Sequence from={FR(a)} durationInFrames={Math.max(1, FR(end) - FR(a))} layout="none">
-      <OffthreadVideo src={staticFile(k.file)} muted trimBefore={Math.max(0, FR(a - k.start))}
+      <OffthreadVideo src={staticFile(file ?? k.file)} muted transparent={transparent} trimBefore={Math.max(0, FR(a - k.start))}
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: `translateX(${pan}px) scale(${s})`, transformOrigin: `${fx}% ${fy}%` }} />
     </Sequence>
   );
