@@ -104,7 +104,10 @@ def zamerzaniya(video, src):
         if b <= 0.2:  # первые кадры — обложка, её вшивает deliver.py (ложная ошибка у любого ролика, 74 27.11)
             continue
         for k in kuski:
-            if a < k["end"] + 0.5 and b > k["start"]:
+            zhiv = k["start"] + k.get("live", k["end"] - k["start"])
+            # застывшее лицо начинается, пока лицо на экране (держат последний кадр — с конца живого куска);
+            # стоп, начавшийся позже, или касание окна на 1–2 кадра — статичная карточка/плашка соседнего плана (ролик 76 27.11)
+            if a < min(k["end"], zhiv) + 0.15 and min(b, k["end"] + 0.5) - max(a, k["start"]) >= 0.12:
                 out.append(f"лицо {k['id']} застыло {a:.2f}–{b:.2f} с ({b - a:.2f} с; кусок {k['start']:.2f}–{k['end']:.2f}, "
                            f"живой до {k['start'] + k.get('live', k['end'] - k['start']):.2f}) — уходить из лица по kit/litso vyhod(), клип не дотягивать (kuski.py)")
                 break
