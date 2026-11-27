@@ -144,6 +144,9 @@ def pix(query, out_dir, n, min_w, orient, photo):
     for h in hits:
         if got >= n:
             break
+        # сгенерированное ИИ на Pixabay на глаз не отличить (ролик 75: панелька, сварщик, портрет) — берём только живые кадры
+        if "ai generated" in (h.get("tags") or "").lower() or "ai-generated" in (h.get("tags") or "").lower():
+            continue
         if photo:
             w, hh, link, ext = h.get("imageWidth", 0), h.get("imageHeight", 0), h.get("largeImageURL"), "jpg"
             dur = None
