@@ -93,13 +93,25 @@ def zamerzaniya(video, src):
         kuski = json.loads(lj.read_text(encoding="utf-8"))
     except Exception:
         return []
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(video), "-an", "-vf",
-                        "crop=iw*0.30:ih*0.22:iw*0.35:ih*0.18,scale=320:-2,freezedetect=n=-58dB:d=0.12", "-f", "null", "-"],
-                       capture_output=True, text=True).stderr
-    st = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", r)]
-    en = [float(x) for x in re.findall(r"freeze_end: ([\d.]+)", r)]
-    out = []
     konec = dlitelnost(str(video))
+
+    def stopy(crop):
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(video), "-an", "-vf",
+                            f"crop={crop},scale=320:-2,freezedetect=n=-58dB:d=0.12", "-f", "null", "-"],
+                           capture_output=True, text=True).stderr
+        s = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", r)]
+        e = [float(x) for x in re.findall(r"freeze_end: ([\d.]+)", r)]
+        return list(zip(s, e + [konec] * (len(s) - len(e))))
+
+    # застывший кадр аватара стоит целиком: лицо по центру И тело ниже. Стоп только в центре — это Б-ролл сплита
+    # (окно сверху, лицо сдвинуто вниз; тёмный или медленный Б-ролл под затемнением, ролик 80 28.11) — не лицо
+    niz = stopy("iw*0.30:ih*0.16:iw*0.35:ih*0.66")
+    st, en = [], []
+    for a, b in stopy("iw*0.30:ih*0.22:iw*0.35:ih*0.18"):
+        for c, d in niz:
+            if min(b, d) - max(a, c) >= 0.1:
+                st.append(max(a, c)); en.append(min(b, d))
+    out = []
     for a, b in zip(st, en + [konec] * (len(st) - len(en))):
         if b <= 0.2:  # первые кадры — обложка, её вшивает deliver.py (ложная ошибка у любого ролика, 74 27.11)
             continue
