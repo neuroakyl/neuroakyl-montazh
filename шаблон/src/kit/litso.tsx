@@ -87,8 +87,9 @@ export const LitsoVid: React.FC<{ k: Kusok; t: number; a: number; b: number; akc
   const [fx, fy] = fokus ?? k.fokus ?? (k.camera === "side" ? [58, 33] : [50, 34]);
   const u = (t - a) / Math.max(0.1, end - a);
   const pan = k.camera === "side" ? lerp(10, -10, u) : 0;
+  // +1 кадр: без него последний кадр плана (FR(end) округлился вверх) выпадал из Sequence — лицо мигало пустым фоном (ролик 83, критик)
   return (
-    <Sequence from={FR(a)} durationInFrames={Math.max(1, FR(end) - FR(a))} layout="none">
+    <Sequence from={FR(a)} durationInFrames={Math.max(1, FR(end) - FR(a) + 1)} layout="none">
       <OffthreadVideo src={staticFile(file ?? k.file)} muted transparent={transparent} trimBefore={Math.max(0, FR(a - k.start))}
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: `translateX(${pan}px) scale(${s})`, transformOrigin: `${fx}% ${fy}%` }} />
     </Sequence>
