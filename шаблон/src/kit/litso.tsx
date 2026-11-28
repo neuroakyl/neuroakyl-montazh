@@ -31,7 +31,7 @@ const TEMP_DEF: Record<string, Temp> = {
 };
 export const TEMP: Temp = { ...TEMP_DEF[(P as { ton?: string }).ton ?? "sredne"], ...((P as { temp?: Partial<Temp> }).temp ?? {}) };
 
-const FR = (s: number) => Math.round(s * FPS);
+const FR = (s: number) => Math.round(s * FPS + 1e-6); // +1e-6: 45,65×30 = 1369,4999 → кадр раньше плана, чёрный кадр на стыке (ролик 82)
 /** последний живой момент куска в треке */
 export const zhivoyDo = (k: Kusok) => k.start + (k.live ?? k.end - k.start);
 /** когда начинать переход ИЗ лица длиной trd: показанный кадр всегда живой (переход держит старый план trd секунд) */
