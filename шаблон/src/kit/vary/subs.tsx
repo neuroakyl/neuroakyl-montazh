@@ -2,9 +2,11 @@ import React from "react";
 import { W, k, lerp, sharp, back, words as WORDS, type Word } from "../../lib";
 import { chunks } from "../live";
 import { B, P, font, hexA } from "./recept";
+import { SUB } from "../raskladka"; // 29.11: single — потолок крупного как у всего ролика (было 120 — «огромно»)
 
 /**
  * Банк субтитров: 10 видов. Цвет и шрифт — из бренда, вид — из рецепта (P.subs) или свой kind.
+ *   Сплит — y на шве (kit/raskladka naShve), полный кадр — по сцене; размер един на ролик (SUB.CAP, мелкое ≥0,73).
  *   <Subs t={t} y={1330} />  — y = верх блока; две строки по 70 px кончаются ≈ y+180, низ безопасной зоны 1540 (tekst.py)          list — свои слова (тело + концовка), hide — интервалы без субтитров
  * karaoke — звучащее слово цветом; box — звучащее слово в плашке; single — одно слово крупно; underline — черта под словом;
  * outline — контур, звучащее залито; pill — кусок на тёмной капсуле; glow — неоновое свечение; lower — спокойные строчные
@@ -26,7 +28,7 @@ export const Subs: React.FC<{ t: number; y?: number; list?: Word[]; hide?: [numb
     const u = k(t, w.start - 0.02, 0.14, back);
     return (
       <div style={{ position: "absolute", left: 0, right: 0, top: y - 40, textAlign: "center" }}>
-        <span style={{ fontFamily: font(B.head), fontSize: Math.min(size ?? 120, Math.floor(800 / (0.6 * Math.max(1, clean(w.text).length)))), color: B.light, textTransform: "uppercase", display: "inline-block", transform: `scale(${lerp(0.6, 1, u)})`, textShadow: `0 6px 0 ${B.accent}, 0 10px 30px rgba(0,0,0,0.7)` }}>
+        <span style={{ fontFamily: font(B.head), fontSize: Math.min(size ?? SUB.CAP, Math.floor(800 / (0.6 * Math.max(1, clean(w.text).length)))), color: B.light, textTransform: "uppercase", display: "inline-block", transform: `scale(${lerp(0.6, 1, u)})`, textShadow: `0 6px 0 ${B.accent}, 0 10px 30px rgba(0,0,0,0.7)` }}>
           {clean(w.text)}
         </span>
       </div>
