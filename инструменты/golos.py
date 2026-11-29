@@ -2,6 +2,8 @@
 
   python3 -I golos.py ТЕКСТ.txt ПАПКА_РОЛИКА --voice adam|brian [--lang ru|ky|en|…] [--model eleven_v4] [--stability 0.5]
 Язык — код ISO 639-1 (ru, ky, kk, uz, en …), по умолчанию ru; `--lang auto` — ElevenLabs определит сам.
+СКОРОСТЬ: у модели v4 настройки speed НЕТ — ElevenLabs её молча игнорирует (docs, 29.11.2026). Поэтому для v4 ускоряем сами:
+ffmpeg atempo (высота голоса не меняется), тайминги слов делим на скорость. voice.mp3 и voice.wav — уже ускоренные.
 Текст может содержать теги эмоций v4 в квадратных скобках: [excited], [serious], [whispers] …
 Результат в ПАПКА/assets: voice.mp3 (как пришёл), voice.wav (highpass + компрессор + −16 LUFS);
 ПАПКА/words.json — слова без тегов: [{text, start, end}]. Расход символов пишется в расход.log рядом.
@@ -56,15 +58,22 @@ def main():
     ap.add_argument("--voice", default="adam"); ap.add_argument("--model", default="eleven_v4")
     ap.add_argument("--lang", default="ru", help="язык ролика: ru, ky, en … или auto")
     ap.add_argument("--stability", type=float, default=0.5); ap.add_argument("--speed", type=float, default=None,
-                    help="0.7–1.2; по умолчанию 1.0, для ky — 1.2: ElevenLabs читает кыргызский медленно")
+                    help="0.7–1.2; по умолчанию 1.0, для ky — 1.2: ElevenLabs читает кыргызский медленно (в v4 — ffmpeg после генерации)")
     a = ap.parse_args()
     if a.speed is None:
         a.speed = SKOROST_YAZYKA.get(a.lang, 1.0)
     text = pathlib.Path(a.text).read_text().strip()
     job = pathlib.Path(a.job); (job / "assets").mkdir(parents=True, exist_ok=True)
     vid = VOICES.get(a.voice, a.voice)
-    body = {"text": text, "model_id": a.model,
-            "voice_settings": {"stability": a.stability, "similarity_boost": 0.8, "speed": a.speed}}
+    vs = {"stability": a.stability, "similarity_boost": 0.8}
+    tempo = 1.0
+    if a.model.startswith("eleven_v4"):  # speed в v4 не работает — ускоряем сами
+        if not 0.5 <= a.speed <= 2.0:
+            sys.exit("скорость от 0.5 до 2.0")
+        tempo = a.speed
+    else:
+        vs["speed"] = a.speed
+    body = {"text": text, "model_id": a.model, "voice_settings": vs}
     if a.lang != "auto":
         body["language_code"] = a.lang
     req = urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{vid}/with-timestamps?output_format=mp3_44100_128",
@@ -73,9 +82,11 @@ def main():
         r = json.load(urllib.request.urlopen(req, timeout=300))
     except urllib.error.HTTPError as e:
         sys.exit(f"ElevenLabs {e.code}: {e.read()[:400].decode(errors='ignore')}")
-    mp3 = job / "assets" / "voice.mp3"
-    mp3.write_bytes(base64.b64decode(r["audio_base64"]))
-    words = words_from_alignment(r.get("normalized_alignment") or r["alignment"])
+    raw, mp3 = job / "assets" / "voice-raw.mp3", job / "assets" / "voice.mp3"
+    raw.write_bytes(base64.b64decode(r["audio_base64"]))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", f"atempo={tempo}", "-b:a", "192k", str(mp3)], check=True)
+    words = [{**w, "start": round(w["start"] / tempo, 3), "end": round(w["end"] / tempo, 3)}
+             for w in words_from_alignment(r.get("normalized_alignment") or r["alignment"])]
     (job / "words.json").write_text(json.dumps(words, ensure_ascii=False, indent=1))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-af",
                     "highpass=f=70,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=120:makeup=2dB,loudnorm=I=-16:TP=-1.5:LRA=7",

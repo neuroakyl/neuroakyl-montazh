@@ -16,7 +16,7 @@ const range = from ? [Math.round(Number(from) * comp.fps), Math.min(comp.duratio
 let last = 0;
 await renderMedia({
   serveUrl, composition: comp, codec: "h264", outputLocation: out, frameRange: range, crf: 17, concurrency: 3,
-  imageFormat: "jpeg", jpegQuality: 92, chromiumOptions: { gl: "angle" }, audioBitrate: "320k",
+  imageFormat: "jpeg", jpegQuality: 100, chromiumOptions: { gl: "angle" }, audioBitrate: "320k",
   onProgress: ({ progress }) => { const p = Math.floor(progress * 20); if (p !== last) { last = p; console.log(`${p * 5}%`); } },
 });
 console.log("готово", out);

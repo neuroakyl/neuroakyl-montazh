@@ -17,7 +17,7 @@ const TAIL = Number(process.env.TAIL ?? 14); // с: хвост с запасом
 const VYBOR = path.resolve("src/vybor.json");
 const orig = fs.readFileSync(VYBOR, "utf-8");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "render2-"));
-const OPT = { codec: "h264", crf: 17, concurrency: 3, timeoutInMilliseconds: 180000, imageFormat: "jpeg", jpegQuality: 92, chromiumOptions: { gl: "angle" }, muted: true };
+const OPT = { codec: "h264", crf: 17, concurrency: 3, timeoutInMilliseconds: 180000, imageFormat: "jpeg", jpegQuality: 100, chromiumOptions: { gl: "angle" }, muted: true };
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} с  ${s}`);
 const progress = (name) => { let last = -1; return ({ progress }) => { const p = Math.floor(progress * 10); if (p !== last) { last = p; log(`${name} ${p * 10}%`); } }; };

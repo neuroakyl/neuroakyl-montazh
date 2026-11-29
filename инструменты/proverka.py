@@ -15,6 +15,7 @@
   замечание  громкость ролика не −14 LUFS ±1 или true peak выше −1 dBFS;
   + tekst.py (аудит 24.11): ОШИБКА текст под интерфейсом Instagram, стоп-кадр перед концовкой; замечания — мелкий текст,
     дубль плашки и субтитра, чужой текст/вотермарка, исходник растянут больше чем в 1,5 раза.
+Стиль Kels AI (src/stil.json = {"stil": "kels-ai"}): приёмы ядра и план монтажа не проверяются — план там сам донор.
 Ритм и «мёртвые кадры» здесь не меряем: пороги из свода 765 роликов отозваны 26.11.2026 (Бобби: эталоны негодные).
 Новые пороги — только из ручных эталонов Бобби, разобранных покадрово (референсы/ручной-отбор).
 src ищется сам: рядом с видео (движок/src) или ./src. deliver.py вызывает проверку перед сдачей: при ОШИБКАХ ролик не сдаётся.
@@ -174,6 +175,14 @@ def tryuki(src):
             f"Добавить из kit/trend.tsx: " + "; ".join(net)]
 
 
+def stil_donora(src):
+    """True — в движке ролика лежит src/stil.json со стилем Kels AI (пишет запуск ролика)"""
+    try:
+        return json.loads((src / "stil.json").read_text(encoding="utf-8"))["stil"] == "kels-ai"
+    except Exception:
+        return False
+
+
 def proverit(video, src=None):
     src = najti_src(video, src)
     errs, warns = [], []
@@ -206,8 +215,10 @@ def proverit(video, src=None):
                             f'ffmpeg -i {clip.name} -vf "minterpolate=fps={fps_v:g}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" …')
     errs += zamerzaniya(video, src)
     errs += chernye(video)
-    errs += tryuki(src)
-    if src:  # план монтажа до сцен — обязателен (plan.py, Бобби 27.11): нет или с ошибками — ролик не сдаётся
+    donor = stil_donora(src)  # стиль Kels AI повторяет донора: приёмы ядра и план других стилей ему не нужны (Бобби 29.11)
+    if not donor:
+        errs += tryuki(src)
+    if src and not donor:  # план монтажа до сцен — обязателен (plan.py, Бобби 27.11): нет или с ошибками — ролик не сдаётся
         import plan
         pe, pw = plan.proverit(src)
         errs += ["план: " + e for e in pe]

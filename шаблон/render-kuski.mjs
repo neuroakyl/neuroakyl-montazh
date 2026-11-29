@@ -1,5 +1,5 @@
 // node render-kuski.mjs 752-801,950-1016 [insta,link]
-// Перерендер только изменённых кусков 4K и вклейка в готовые ../out-<версия>.mp4 без перекодирования.
+// Перерендер только изменённых кусков и вклейка в готовые ../out-<версия>.mp4 без перекодирования.
 // Границы «с-по» — номера кадров, обе ОБЯЗАНЫ быть ключевыми кадрами готового файла («по» не входит).
 // Звук не трогается: годится только для правок картинки. Настройки кодирования — как в render2.mjs.
 import { bundle } from "@remotion/bundler";
@@ -15,7 +15,7 @@ const R = spec.split(",").map((x) => x.split("-").map(Number));
 const VYBOR = path.resolve("src/vybor.json");
 const orig = fs.readFileSync(VYBOR, "utf-8");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kuski-"));
-const OPT = { codec: "h264", crf: 17, concurrency: 3, timeoutInMilliseconds: 180000, imageFormat: "jpeg", jpegQuality: 100, scale: 2, chromiumOptions: { gl: "angle" }, muted: true };
+const OPT = { codec: "h264", crf: 17, concurrency: 3, timeoutInMilliseconds: 180000, imageFormat: "jpeg", jpegQuality: 100, chromiumOptions: { gl: "angle" }, muted: true };
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} с  ${s}`);
 const kadry = (f) => parseInt(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", f]).toString().trim());
