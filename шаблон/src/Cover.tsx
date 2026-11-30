@@ -19,6 +19,7 @@ export type CoverData = {
   personZoom?: number; // крупность лица: 1 — по умолчанию, 1.2 — крупнее, 0.85 — мельче
   personFace?: number[]; personSize?: number[]; // рамка лица [x,y,w,h] в долях и размер PNG — ставит oblozhka.py sdelat сам
   hero?: string; // вырезанный главный предмет — hero, number, photo
+  vibe?: "90e"; // стиль «90-е»: фон ретро-закат (не затемнять), без свечения акцента — ставит oblozhka.py (обложка.md §8)
   heroZoom?: number; // крупность предмета: 1 — по умолчанию, 1.3 — крупнее (вылетает за края)
   bg?: string; // фото фона: резкое, по теме
   left?: string; right?: string; leftLabel?: string; rightLabel?: string; // layout versus
@@ -169,13 +170,13 @@ export const Cover: React.FC<Partial<CoverData>> = (props) => {
   const g = geo(w, h, d.layout);
   const items = (d.items ?? []).slice(0, 2).map((it, i) => ({ ...g.slots[i], ...(typeof it === "string" ? { src: it } : it) }));
   const photoBg = !!d.bg;
-  const bgFilter = d.layout === "photo" ? "brightness(0.95) contrast(1.06) saturate(1.1)" : "brightness(0.5) contrast(1.05) saturate(0.95)";
+  const bgFilter = d.layout === "photo" || d.vibe === "90e" ? "brightness(0.95) contrast(1.06) saturate(1.1)" : "brightness(0.5) contrast(1.05) saturate(0.95)";
 
   return (
     <AbsoluteFill style={{ background: b.dark, overflow: "hidden" }}>
       {d.bg ? <Img src={src(d.bg)} style={{ position: "absolute", width: w, height: h, objectFit: "cover", filter: bgFilter }} /> : null}
       {/* свечение акцента за главным: отделяет вырезанное от фона */}
-      {d.layout !== "photo" ? (
+      {d.layout !== "photo" && d.vibe !== "90e" ? (
         <AbsoluteFill style={{ background: `radial-gradient(circle ${g.glow.r}px at ${g.glow.x}px ${g.glow.y}px, ${alpha(b.accent, photoBg ? 0.38 : 0.45)} 0%, ${alpha(b.accent, 0.12)} 45%, ${alpha(b.accent, 0)} 75%)` }} />
       ) : null}
       {/* затемнение только под текстом */}

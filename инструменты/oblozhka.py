@@ -1,7 +1,7 @@
 """Обложка ролика: стиль аккаунта, вырезанные человек и предметы, эмодзи, сборка и проверка. Правила — SKILL.md §«Обложка».
 
   python3 -I oblozhka.py stil                         показать стиль аккаунта (обложка-бренд.json в корне навыка)
-  python3 -I oblozhka.py stil --accent "#FFD400" [--font montserrat|fira|oswald] [--plate|--text-accent] [--outline 0]
+  python3 -I oblozhka.py stil --accent "#FFD400" [--font montserrat|fira|oswald] [--plate|--text-accent] [--outline 0] [--vaib 90e|net]
                                                       записать стиль; один раз на аккаунт, дальше одинаков во всей ленте
   python3 -I oblozhka.py obrazcy [ДВИЖОК] [--dizainy "жёлтый/montserrat/plate;#E30613/fira/text"]
                                                       первая обложка в 3–4 дизайнах (цвет/шрифт/акцент) → человек выбирает → stil
@@ -14,7 +14,7 @@
 
 Запуск из папки движка ролика (там src/ и public/) или с путём к ней. Картинки ложатся в public/cover/.
 """
-import argparse, difflib, json, pathlib, platform, shutil, subprocess, sys, tempfile, unicodedata, urllib.parse, urllib.request
+import argparse, difflib, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, unicodedata, urllib.parse, urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _env
@@ -71,6 +71,11 @@ def stil(a):
             b[k] = getattr(a, k); changed = True
     if a.plate or a.text_accent:
         b["accentStyle"] = "plate" if a.plate else "text"; changed = True
+    if a.vaib:
+        b.pop("vaib", None)
+        if a.vaib != "net":
+            b["vaib"] = a.vaib
+        changed = True
     if changed:
         BRAND.write_text(json.dumps(b, ensure_ascii=False, indent=2) + "\n")
         print("записал", BRAND)
@@ -146,6 +151,70 @@ def face(png):
     return {"personFace": r["face"], "personSize": [r["w"], r["h"]]} if r.get("face") else {}
 
 
+# ── стиль «90-е» (обложка.md §8) ─────────────────────────────────────────────
+HERO_BOX = {"hero": 1240 / 860, "number": 1100 / 640}  # пропорции рамки главного в Cover.tsx (вертикаль)
+
+
+def png_size(f):
+    b = pathlib.Path(f).read_bytes()[16:24]
+    return int.from_bytes(b[:4], "big"), int.from_bytes(b[4:], "big")
+
+
+def r90(*args):
+    py = _env.VENV_BIN / ("python.exe" if _env.WIN else "python")
+    if subprocess.run([str(py), "-I", str(HERE / "retro90.py"), *map(str, args)]).returncode:
+        raise SystemExit("стиль 90-е не собрался: нет Pillow в .venv навыка — запусти python3 install.py")
+
+
+def vaib90(eng, data, jobs):
+    """Ретро-фон и свечение главного. Делается из исходных картинок cover.json при каждой сборке, сами они не меняются:
+    фон — public/cover/_90-fon*.png, предмет — _90-rentgen-*.png (или _90-neon-*, если "рентген": false), человек — _90-neon-*.png."""
+    if not BRAND.exists() or json.loads(BRAND.read_text()).get("vaib") != "90e":
+        return
+    comp = eng / "src" / "Cover.tsx"
+    if "vibe" not in comp.read_text():  # старый ролик: компонент без режима 90-х — взять из шаблона
+        shutil.copy(_env.ROOT / "шаблон" / "src" / "Cover.tsx", comp)
+        print("Cover.tsx обновлён из шаблона (режим 90-х)")
+    pub = eng / "public"
+    m0 = re.match(r"\d+", eng.parent.name)
+    nomer = int(m0.group()) if m0 else sum(eng.parent.name.encode()) % 97
+    done = {}
+    for j in jobs:
+        m = {**data, **j["props"]}
+        f90 = m.get("фон90", True)
+        if f90 is False or m.get("layout") == "photo":  # «photo» — сам кадр и есть фон
+            continue
+        o = f90 if isinstance(f90, dict) else {}
+        key = ("fon", o.get("palitra"), o.get("scena"))
+        if key not in done:
+            name = "cover/_90-fon" + "".join(f"-{x}" for x in key[1:] if x) + ".png"
+            r90("fon", pub / name, "--nomer", nomer, *(["--palitra", o["palitra"]] if o.get("palitra") else []),
+                *(["--scena", o["scena"]] if o.get("scena") else []))
+            done[key] = name
+        j["props"]["bg"] = done[key]
+        j["props"]["vibe"] = "90e"
+        lay = m.get("layout")
+        if lay in HERO_BOX and m.get("hero"):
+            mode = "rentgen" if m.get("рентген", True) else "neon"
+            src = m["hero"]
+            if (mode, src) not in done:
+                out = f"cover/_90-{mode}-{pathlib.Path(src).stem}.png"
+                r90(mode, pub / src, pub / out, *(["--predmet"] if mode == "neon" else []))
+                done[(mode, src)] = out
+            out = done[(mode, src)]
+            (ow, oh), (nw, nh) = png_size(pub / src), png_size(pub / out)
+            k = nw / ow if ow / oh > HERO_BOX[lay] else nh / oh  # поле под свечение не должно уменьшать предмет
+            j["props"]["hero"] = out
+            j["props"]["heroZoom"] = round(m.get("heroZoom", 1) * k, 3)
+        if lay == "face" and m.get("person"):
+            src = m["person"]
+            if ("neon", src) not in done:
+                out = f"cover/_90-neon-{pathlib.Path(src).stem}.png"
+                r90("neon", pub / src, pub / out)
+                done[("neon", src)] = out
+            j["props"]["person"] = done[("neon", src)]
+
+
 def sdelat(a):
     eng = engine(a.dvizhok)
     brand_to(eng)
@@ -163,9 +232,10 @@ def sdelat(a):
     if a.varianty:
         for i, v in enumerate(var, 1):
             jobs.append({"out": str(vd / f"вариант-{i}.jpg"), "comp": "Cover", "props": v})
+    vaib90(eng, data, jobs)
     for j in jobs:  # рамка лица на вырезке: движок сам ставит лицо крупно и в одно место
         person = j["props"].get("person", data.get("person"))
-        if person and "personFace" not in j["props"] and "personFace" not in data:
+        if person and "personFace" not in j["props"] and ("personFace" not in data or person.startswith("cover/_90-")):
             j["props"].update(face(eng / "public" / person))
     render(eng, jobs)
     check(out, eng)
@@ -316,6 +386,7 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("stil"); s.add_argument("--accent"); s.add_argument("--font"); s.add_argument("--outline", type=int)
     s.add_argument("--dark"); s.add_argument("--light"); s.add_argument("--plate", action="store_true"); s.add_argument("--text-accent", action="store_true")
+    s.add_argument("--vaib", choices=["90e", "net"], help="90e — ретро-фон и свечение главного на всех обложках (обложка.md §8)")
     s = sp.add_parser("obrazcy"); s.add_argument("dvizhok", nargs="?"); s.add_argument("--dizainy", default=DESIGNS)
     s = sp.add_parser("sdelat"); s.add_argument("dvizhok", nargs="?"); s.add_argument("--wide", action="store_true"); s.add_argument("--varianty", action="store_true")
     s = sp.add_parser("vyrezat"); s.add_argument("vhod"); s.add_argument("vyhod", nargs="?")
