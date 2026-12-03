@@ -62,10 +62,11 @@ const parse = (line: string): Seg[] =>
 function geo(w: number, h: number, layout: CoverData["layout"]) {
   const wide = w > h;
   if (!wide) {
-    const text = layout === "number" ? { x: 64, y: 560, w: 952, h: 300 } : { x: 64, y: 260, w: 952, h: 480 };
+    // надпись всегда в одном месте (Бобби 03.12.2026): верхний блок с y 260 на всех раскладках
+    const text = layout === "number" ? { x: 64, y: 260, w: 952, h: 300 } : { x: 64, y: 260, w: 952, h: 480 };
     return {
       wide, text, max: layout === "number" ? 150 : 230, min: 90,
-      number: { x: 64, y: 250, w: 952, h: 320 },
+      number: { x: 64, y: 590, w: 952, h: 320 }, // цифра под надписью
       person: { cx: 540, bottom: h, h: 1190, faceY: 1100, faceH: 400 },
       // широкий предмет крупнее кадра по ширине: края (лопасти, крылья) пусть вылетают — главное крупно
       hero: layout === "number" ? { cx: 540, cy: 1270, w: 1100, h: 640 } : { cx: 540, cy: 1210, w: 1240, h: 860 },
@@ -79,10 +80,10 @@ function geo(w: number, h: number, layout: CoverData["layout"]) {
     };
   }
   // горизонталь: текст слева, главный справа; правый нижний угол свободен (там длительность)
-  const text = layout === "number" ? { x: 56, y: 300, w: 640, h: 300 } : { x: 56, y: 70, w: 660, h: 580 };
+  const text = layout === "number" ? { x: 56, y: 70, w: 640, h: 300 } : { x: 56, y: 70, w: 660, h: 580 };
   return {
     wide, text, max: layout === "number" ? 96 : 150, min: 64,
-    number: { x: 56, y: 60, w: 640, h: 240 },
+    number: { x: 56, y: 390, w: 640, h: 240 },
     person: { cx: 960, bottom: h, h: 690, faceY: 330, faceH: 290 },
     hero: { cx: 985, cy: 350, w: 540, h: 540 },
     glow: { x: 980, y: 360, r: 380 },
@@ -176,7 +177,7 @@ export const Cover: React.FC<Partial<CoverData>> = (props) => {
     <AbsoluteFill style={{ background: b.dark, overflow: "hidden" }}>
       {d.bg ? <Img src={src(d.bg)} style={{ position: "absolute", width: w, height: h, objectFit: "cover", filter: bgFilter }} /> : null}
       {/* свечение акцента за главным: отделяет вырезанное от фона */}
-      {d.layout !== "photo" && d.vibe !== "90e" ? (
+      {false && d.layout !== "photo" && d.vibe !== "90e" ? ( /* свечение акцента за главным выключено: Бобби 03.12.2026 «засветов не надо» */
         <AbsoluteFill style={{ background: `radial-gradient(circle ${g.glow.r}px at ${g.glow.x}px ${g.glow.y}px, ${alpha(b.accent, photoBg ? 0.38 : 0.45)} 0%, ${alpha(b.accent, 0.12)} 45%, ${alpha(b.accent, 0)} 75%)` }} />
       ) : null}
       {/* затемнение только под текстом */}

@@ -167,7 +167,7 @@ def r90(*args):
 
 
 def vaib90(eng, data, jobs):
-    """Ретро-фон и свечение главного. Делается из исходных картинок cover.json при каждой сборке, сами они не меняются:
+    """Ретро-фон (всегда) и свечение главного (только "свечение": true в cover.json, по умолчанию выключено с 03.12.2026). Делается из исходных картинок cover.json при каждой сборке, сами они не меняются:
     фон — public/cover/_90-fon*.png, предмет — _90-rentgen-*.png (или _90-neon-*, если "рентген": false), человек — _90-neon-*.png."""
     if not BRAND.exists() or json.loads(BRAND.read_text()).get("vaib") != "90e":
         return
@@ -194,6 +194,10 @@ def vaib90(eng, data, jobs):
         j["props"]["bg"] = done[key]
         j["props"]["vibe"] = "90e"
         lay = m.get("layout")
+        # Бобби 03.12.2026: «засветов больше не надо» — главный остаётся как есть (свой цвет, тень), без рентгена и неона.
+        # Свечение — только если в cover.json прямо стоит "свечение": true.
+        if not m.get("свечение"):
+            continue
         if lay in HERO_BOX and m.get("hero"):
             mode = "rentgen" if m.get("рентген", True) else "neon"
             src = m["hero"]
