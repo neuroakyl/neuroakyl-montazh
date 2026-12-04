@@ -44,7 +44,7 @@ const Media: React.FC<{ k: Klip; frames: number; style: React.CSSProperties; mut
     <OffthreadVideo
       src={staticFile(k.src!)}
       trimBefore={Math.round((k.ot ?? 0) * FPS)}
-      trimAfter={k.do !== undefined ? Math.round(k.do * FPS) : undefined}
+      trimAfter={k.do !== undefined ? Math.round(k.do * FPS) + 2 : undefined} // +2 кадра запаса: начала клипов округлены, без запаса на стыке мелькал чёрный кадр (ролик 08, 04.12.2026)
       playbackRate={k.skorost ?? 1}
       muted={muted || !k.zvuk}
       volume={muted ? 0 : vol}
