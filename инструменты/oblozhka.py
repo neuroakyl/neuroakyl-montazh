@@ -11,6 +11,7 @@
   python3 -I oblozhka.py emoji fire "money bag" 😱     крупные 3D-эмодзи (Microsoft Fluent, MIT) в public/cover/
   python3 -I oblozhka.py sdelat [ДВИЖОК] [--wide] [--varianty]
                                                       собрать обложку из src/cover.json → ../cover.jpg + проверка
+  python3 -I oblozhka.py fon [ДВИЖОК …]               проверить кадр layout "photo" без сборки: главный крупный и светлый?
 
 Запуск из папки движка ролика (там src/ и public/) или с путём к ней. Картинки ложатся в public/cover/.
 """
@@ -137,6 +138,60 @@ def check(cover, eng):
     print("проверка:", d / "мелко.jpg", d / "лента.jpg")
 
 
+# ── проверка фона для layout "photo" (обложка.md «Кадр под обложку») ────────────
+# Пороги подобраны 09.12.2026 на обложках роликов: 109–111 (машинка в сумерках, пуля на тёмном размытом фоне, пустая плотина)
+# не проходят, 112–117 (мотор, пицца, паспорт, люди, броневик, комикс) проходят. Мерим сам кадр bg, как его кладёт движок (cover 9:16).
+FON = {"yarkost": 55, "kontrast": 25, "glavnyy": 0.50, "detali": 0.20, "hero": 0.25}
+
+
+def pixels(f, w, h, fmt="rgb24", fit=True):
+    vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}," if fit else f"scale={w}:{h},") + f"format={fmt}"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-vf", vf, "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    n = 3 if fmt == "rgb24" else 1
+    return [tuple(raw[i:i + n]) for i in range(0, len(raw), n)]
+
+
+def fon(eng, m):
+    """Причины, по которым кадр не годится под обложку (пусто — годится). Без numpy: кадр 108×192, чистый Python."""
+    W, H = 108, 192
+    if m.get("hero"):  # вырезанный главный поверх кадра: фон может быть любым, важен размер главного в его рамке (Cover.tsx 1240×860)
+        al = subprocess.run(["ffmpeg", "-v", "error", "-i", str(eng / "public" / m["hero"]), "-vf",
+                             "scale=124:86:force_original_aspect_ratio=decrease,format=rgba", "-f", "rawvideo", "-"],
+                            capture_output=True).stdout[3::4]  # альфа каждой точки
+        k = sum(1 for c in al if c > 128) / (124 * 86) * min(m.get("heroZoom", 1), 1.4) ** 2 if al else 0
+        return [] if k >= FON["hero"] else [f"главный мелкий: {k:.0%} своей рамки < {FON['hero']:.0%} — крупнее (heroZoom) или вырез целиком"]
+    px = pixels(eng / "public" / m["bg"], W, H)
+    L = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in px]
+    at = lambda x, y: L[y * W + x]
+    low = L[H // 3 * W:]  # нижние 2/3: над ними надпись и затемнение
+    mean = sum(low) / len(low)
+    std = (sum((v - mean) ** 2 for v in low) / len(low)) ** 0.5
+    why = []
+    if mean < FON["yarkost"]:
+        why.append(f"кадр тёмный: яркость низа {mean:.0f} < {FON['yarkost']} — светлый ключ на главного")
+    if std < FON["kontrast"]:
+        why.append(f"кадр плоский: контраст низа {std:.0f} < {FON['kontrast']} — главный сливается с фоном")
+    # детали: доля блоков 6×8 с заметным разбросом яркости — пустое небо, вода, темнота и размытие их не дают
+    blocks = []
+    for by in range(H // 3, H - 7, 8):
+        for bx in range(0, W - 5, 6):
+            v = [at(x, y) for y in range(by, by + 8) for x in range(bx, bx + 6)]
+            mv = sum(v) / len(v)
+            blocks.append((sum((t - mv) ** 2 for t in v) / len(v)) ** 0.5 > 18)
+    det = sum(blocks) / len(blocks)
+    if det < FON["detali"]:
+        why.append(f"кадр пустой или размытый: деталей {det:.0%} < {FON['detali']:.0%} — главный резко и крупно")
+    # главный: в центре (x 160–920, y 760–1660) пиксели, заметно отличные по цвету от краёв кадра, — его доля
+    ring = sorted(px[y * W + x] for y in range(H // 3, H) for x in (*range(8), *range(W - 8, W)))
+    ring += sorted(px[y * W + x] for y in range(H - 10, H) for x in range(W))
+    med = [sorted(c[i] for c in ring)[len(ring) // 2] for i in range(3)]
+    cen = [px[y * W + x] for y in range(76, 166) for x in range(16, 92)]
+    gl = sum(1 for c in cen if sum((c[i] - med[i]) ** 2 for i in range(3)) ** 0.5 > 50) / len(cen)
+    if gl < FON["glavnyy"]:
+        why.append(f"главного не видно: в центре отличается от фона {gl:.0%} < {FON['glavnyy']:.0%} — главный на 50 %+ кадра, по центру")
+    return why
+
+
 def vision():
     s = HERE / "vyrezat.swift"
     if not BIN.exists() or BIN.stat().st_mtime < s.stat().st_mtime:
@@ -236,6 +291,13 @@ def sdelat(a):
     if a.varianty:
         for i, v in enumerate(var, 1):
             jobs.append({"out": str(vd / f"вариант-{i}.jpg"), "comp": "Cover", "props": v})
+    if data.get("layout") == "photo" and data.get("bg"):  # кадр из ролика: главный мелкий и тёмный — обложка не собирается
+        why = fon(eng, data)
+        if why:
+            for w in why:
+                print("ОБЛОЖКА", w)
+            raise SystemExit("обложка не собралась: кадр под обложку не годится — отдельный кадр (3D: still 100 %, главный 50 %+, "
+                             "светлый ключ, верх до y≈760 свободен; обложка.md «Кадр под обложку»)")
     vaib90(eng, data, jobs)
     for j in jobs:  # рамка лица на вырезке: движок сам ставит лицо крупно и в одно место
         person = j["props"].get("person", data.get("person"))
@@ -246,6 +308,20 @@ def sdelat(a):
     if a.varianty:
         print("лист вариантов:", sheet([out, *(vd / f"вариант-{i}.jpg" for i in range(1, len(var) + 1))], vd / "варианты.jpg"))
     print("обложка:", out)
+
+
+def fon_cmd(a):
+    bad = 0
+    for p in a.dvizhki or ["."]:
+        eng = engine(p)
+        data = json.loads((eng / "src" / "cover.json").read_text())
+        name = eng.parent.name
+        if data.get("layout") != "photo" or not data.get("bg"):
+            print(f"{name}: не photo — проверка кадра не нужна"); continue
+        why = fon(eng, data)
+        bad += bool(why)
+        print(f"{name}: " + ("годится" if not why else "НЕ ГОДИТСЯ\n  " + "\n  ".join("ОБЛОЖКА " + w for w in why)))
+    sys.exit(1 if bad else 0)
 
 
 def obrazcy(a):
@@ -393,12 +469,13 @@ def main():
     s.add_argument("--vaib", choices=["90e", "net"], help="90e — ретро-фон и свечение главного на всех обложках (обложка.md §8)")
     s = sp.add_parser("obrazcy"); s.add_argument("dvizhok", nargs="?"); s.add_argument("--dizainy", default=DESIGNS)
     s = sp.add_parser("sdelat"); s.add_argument("dvizhok", nargs="?"); s.add_argument("--wide", action="store_true"); s.add_argument("--varianty", action="store_true")
+    s = sp.add_parser("fon"); s.add_argument("dvizhki", nargs="*")
     s = sp.add_parser("vyrezat"); s.add_argument("vhod"); s.add_argument("vyhod", nargs="?")
     s = sp.add_parser("kadry"); s.add_argument("video"); s.add_argument("-n", type=int, default=8)
     s = sp.add_parser("iskat"); s.add_argument("zapros"); s.add_argument("-n", type=int, default=8)
     s = sp.add_parser("emoji"); s.add_argument("imena", nargs="+"); s.add_argument("--flat", action="store_true", help="плоские SVG вместо 3D (резкие на любом размере)")
     a = ap.parse_args()
-    {"stil": stil, "obrazcy": obrazcy, "sdelat": sdelat, "vyrezat": vyrezat, "kadry": kadry, "iskat": iskat, "emoji": emoji}[a.cmd](a)
+    {"stil": stil, "obrazcy": obrazcy, "sdelat": sdelat, "fon": fon_cmd, "vyrezat": vyrezat, "kadry": kadry, "iskat": iskat, "emoji": emoji}[a.cmd](a)
 
 
 if __name__ == "__main__":
