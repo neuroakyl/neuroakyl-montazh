@@ -103,7 +103,7 @@ def norm():
         dst = src.with_suffix(".wav")
         tmp = src.with_suffix(".trim.wav")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af",
-                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.005,afade=t=out:st=0:d=0",
+                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.005",
                         "-ar", "48000", "-ac", "2", str(tmp)], check=True)
         m = measure(tmp)
         gain = TARGET_M - m
