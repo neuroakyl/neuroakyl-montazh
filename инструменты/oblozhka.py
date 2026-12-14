@@ -1,10 +1,10 @@
 """Обложка ролика: стиль аккаунта, вырезанные человек и предметы, эмодзи, сборка и проверка. Правила — SKILL.md §«Обложка».
 
   python3 -I oblozhka.py stil                         показать стиль аккаунта (обложка-бренд.json в корне навыка)
-  python3 -I oblozhka.py stil --accent "#FFD400" [--font montserrat|fira|oswald] [--plate|--text-accent] [--outline 0] [--vaib 90e|net]
+  python3 -I oblozhka.py stil --accent "#FFD400" [--font montserrat|fira|oswald] [--plate|--text-accent] [--outline 0] [--fon svetlyy|temnyy] [--vaib 90e|net]
                                                       записать стиль; один раз на аккаунт, дальше одинаков во всей ленте
-  python3 -I oblozhka.py obrazcy [ДВИЖОК] [--dizainy "жёлтый/montserrat/plate;#E30613/fira/text"]
-                                                      первая обложка в 3–4 дизайнах (цвет/шрифт/акцент) → человек выбирает → stil
+  python3 -I oblozhka.py obrazcy [ДВИЖОК] [--dizainy "жёлтый/montserrat/plate;#E30613/fira/text;#0A6E5C/montserrat/plate/светлый"]
+                                                      первая обложка в 3–4 дизайнах (цвет/шрифт/акцент[/светлый]) → человек выбирает → stil
   python3 -I oblozhka.py kadry ВИДЕО [-n 8]           кадры с лицом в паузах речи (words.json рядом) → лист, выбрать номер
   python3 -I oblozhka.py vyrezat ВХОД [ВЫХОД.png]     вырезать человека или предмет: картинка, ссылка или видео@секунда
   python3 -I oblozhka.py iskat "Mi-8 helicopter" [-n 8]  картинки по теме (Wikimedia Commons, крупные) → лист, выбрать номер
@@ -63,7 +63,7 @@ def cover_dir(p=None):
 
 # ── стиль аккаунта ────────────────────────────────────────────────────────────
 def stil(a):
-    b = json.loads(BRAND.read_text()) if BRAND.exists() else json.loads((_env.ROOT / "обложка-бренд.example.json").read_text())
+    b = json.loads((BRAND if BRAND.exists() else _env.ROOT / "обложка-бренд.example.json").read_text(encoding="utf-8"))
     changed = False
     if a.accent:
         b["accent"] = PRESETS.get(a.accent, a.accent).upper(); changed = True
@@ -77,8 +77,15 @@ def stil(a):
         if a.vaib != "net":
             b["vaib"] = a.vaib
         changed = True
+    if a.fon:
+        b.pop("fon", None)
+        if a.fon == "svetlyy":
+            b["fon"] = "svetlyy"
+        changed = True
+    if b.get("fon") == "svetlyy" and b.get("vaib"):
+        raise SystemExit("светлый фон и стиль 90-х вместе не живут: либо --fon svetlyy --vaib net, либо --fon temnyy")
     if changed:
-        BRAND.write_text(json.dumps(b, ensure_ascii=False, indent=2) + "\n")
+        BRAND.write_text(json.dumps(b, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("записал", BRAND)
     elif not BRAND.exists():
         print("стиль аккаунта ещё не выбран — спроси человека (SKILL.md §«Обложка»), образец:")
@@ -90,6 +97,15 @@ def brand_to(eng):
         raise SystemExit(f"нет стиля обложек {BRAND.name}: есть брендбук — возьми цвет и шрифт оттуда; нет — спроси, какой дизайн хочется, "
                          "и покажи первую обложку в нескольких дизайнах (obrazcy); выбранный запиши: oblozhka.py stil … (обложка.md §0)")
     shutil.copy(BRAND, eng / "src" / "cover" / "brand.json")
+    svezhiy(eng, '"svetlyy"' in BRAND.read_text(encoding="utf-8"), '"svetlyy"', "светлый фон")
+
+
+def svezhiy(eng, nado, priznak, chto):
+    """Ролик на старом движке: компонент обложки ещё не знает этого режима — взять из шаблона."""
+    comp = eng / "src" / "Cover.tsx"
+    if nado and priznak not in comp.read_text(encoding="utf-8"):
+        shutil.copy(_env.ROOT / "шаблон" / "src" / "Cover.tsx", comp)
+        print(f"Cover.tsx обновлён из шаблона ({chto})")
 
 
 # ── сборка ────────────────────────────────────────────────────────────────────
@@ -226,10 +242,7 @@ def vaib90(eng, data, jobs):
     фон — public/cover/_90-fon*.png, предмет — _90-rentgen-*.png (или _90-neon-*, если "рентген": false), человек — _90-neon-*.png."""
     if not BRAND.exists() or json.loads(BRAND.read_text()).get("vaib") != "90e":
         return
-    comp = eng / "src" / "Cover.tsx"
-    if "vibe" not in comp.read_text():  # старый ролик: компонент без режима 90-х — взять из шаблона
-        shutil.copy(_env.ROOT / "шаблон" / "src" / "Cover.tsx", comp)
-        print("Cover.tsx обновлён из шаблона (режим 90-х)")
+    svezhiy(eng, True, "vibe", "режим 90-х")
     pub = eng / "public"
     m0 = re.match(r"\d+", eng.parent.name)
     nomer = int(m0.group()) if m0 else sum(eng.parent.name.encode()) % 97
@@ -334,13 +347,18 @@ def obrazcy(a):
     outs, legend = [], []
     try:
         for i, d in enumerate(a.dizainy.split(";"), 1):
-            color, font, style = (d.split("/") + ["montserrat", "plate"])[:3]
+            color, font, style, *fon_ = d.split("/") + ["montserrat", "plate"][max(0, d.count("/")):]
             b = dict(base, accent=PRESETS.get(color, color).upper(), font=font, accentStyle=style)
+            b.pop("fon", None)
+            svet = bool(fon_ and fon_[0] in ("светлый", "svetlyy"))
+            if svet:
+                b["fon"] = "svetlyy"
+            svezhiy(eng, svet, '"svetlyy"', "светлый фон")
             dst.write_text(json.dumps(b))
             o = vd / f"дизайн-{i}.jpg"
             render(eng, [{"out": str(o), "comp": "Cover", "props": {}}])
             outs.append(o)
-            legend.append(f"{i}: oblozhka.py stil --accent \"{b['accent']}\" --font {font} {'--plate' if style == 'plate' else '--text-accent'}")
+            legend.append(f"{i}: oblozhka.py stil --accent \"{b['accent']}\" --font {font} {'--plate' if style == 'plate' else '--text-accent'}{' --fon svetlyy' if svet else ''}")
     finally:
         dst.write_text(keep)
     print("дизайны:", sheet(outs, vd / "дизайны.jpg"))
@@ -466,6 +484,7 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("stil"); s.add_argument("--accent"); s.add_argument("--font"); s.add_argument("--outline", type=int)
     s.add_argument("--dark"); s.add_argument("--light"); s.add_argument("--plate", action="store_true"); s.add_argument("--text-accent", action="store_true")
+    s.add_argument("--fon", choices=["svetlyy", "temnyy"], help="светлая лента: фон цвета light, надпись цвета dark")
     s.add_argument("--vaib", choices=["90e", "net"], help="90e — ретро-фон и свечение главного на всех обложках (обложка.md §8)")
     s = sp.add_parser("obrazcy"); s.add_argument("dvizhok", nargs="?"); s.add_argument("--dizainy", default=DESIGNS)
     s = sp.add_parser("sdelat"); s.add_argument("dvizhok", nargs="?"); s.add_argument("--wide", action="store_true"); s.add_argument("--varianty", action="store_true")

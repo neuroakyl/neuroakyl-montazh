@@ -9,6 +9,7 @@ words.json — список {"text","start","end"} (его даёт golos.py / w
 хочешь больше — режь план. Оценка кредитов: V ≈1 кр/с, IV ≈0,7 кр/с (замеры на реальных роликах; HeyGen считает округлённо за кусок).
 """
 import argparse, json, re, subprocess, sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 RATE = {"v": 1.0, "iv": 0.7}  # кредитов в секунду
 ap = argparse.ArgumentParser()

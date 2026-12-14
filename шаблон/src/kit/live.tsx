@@ -94,14 +94,16 @@ export const Grain: React.FC<{ t: number; o?: number }> = ({ t, o = 0.07 }) => {
   );
 };
 
-// ── Субтитры-караоке: куски по 1–3 слова (не длиннее 18 знаков), рвутся на знаках препинания ──
+// ── Субтитры-караоке: куски по 1–3 слова (не длиннее 18 знаков), рвутся на знаках препинания.
+//    Автор разбил речь на строки сам (слова со stroka, rezka.py --frazy) — рвём только там ──
 type Chunk = { a: number; b: number; ws: Word[] };
 export const chunks = (list: Word[] = words): Chunk[] => {
   const out: Chunk[] = [];
+  const svoi = list.some((w) => w.stroka);
   let cur: Word[] = [];
   list.forEach((w, i) => {
     cur.push(w);
-    const end = /[.,!?:…»\u200b]$/.test(w.text) || cur.length >= 3 || cur.map((x) => x.text).join(" ").length > 18;
+    const end = svoi ? !!w.stroka : /[.,!?:…»\u200b]$/.test(w.text) || cur.length >= 3 || cur.map((x) => x.text).join(" ").length > 18;
     if (end || i === list.length - 1) {
       out.push({ a: cur[0].start, b: 0, ws: cur });
       cur = [];

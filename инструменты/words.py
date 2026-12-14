@@ -18,6 +18,8 @@
 Выход: JSON-список [{"text": "Эртең", "start": 0.12, "end": 0.48}, ...] в секундах.
 Если после слова пауза >= --min-pause, у слова есть поле "pause_after" (секунды).
 
+Не стоит torch — работу сам передаёт «слуху» (sluh.py slova --tekst): сверки с полосой HeyGen тогда нет, время слов по звуку.
+
 Язык — --lang (ru по умолчанию, ky, kk, uz, en …): от него зависят романизация для MMS и язык OCR.
 
 Примеры:
@@ -28,6 +30,7 @@
 """
 import argparse
 import difflib
+import importlib.util
 import json
 import os
 import re
@@ -286,6 +289,12 @@ def main():
     elif args.text:
         script = open(args.text, encoding="utf-8").read() if os.path.exists(args.text) else args.text
     script_words = script.split() if script else None
+
+    # MMS тянет за собой torch (~2 ГБ) и ставится отдельно; его нет — ту же работу делает «слух» (sluh.py): он стоит у ученика из коробки
+    if args.source != "bar" and not all(importlib.util.find_spec(m) for m in ("torch", "torchaudio", "soundfile", "uroman")):
+        log("[слух] torch для MMS не стоит — слова и время берёт «слух» (инструменты/sluh.py)")
+        kom = [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "sluh.py"), "slova", args.video, "-o", args.out]
+        sys.exit(subprocess.run(kom + (["--tekst", script] if script else [])).returncode)
 
     # Полоса HeyGen есть только в видео; на чистом звуке или с --source mms cv2 не нужен (грабля 25.11.2026, ролик 70)
     audio_only = os.path.splitext(args.video)[1].lower() in (".wav", ".mp3", ".m4a", ".flac", ".aac", ".ogg")

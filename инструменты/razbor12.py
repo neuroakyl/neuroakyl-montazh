@@ -16,6 +16,7 @@
 Слова — faster-whisper (06_Инструменты/golos-v-tekst/.venv), если есть; нет — без слов.
 """
 import json, math, pathlib, re, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 HERE = pathlib.Path(__file__).resolve().parent
 FONT = HERE.parent / "шаблон" / "public" / "fonts" / "Montserrat-Variable.ttf"

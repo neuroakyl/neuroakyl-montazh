@@ -2,6 +2,7 @@
 """Чистка своей записи голоса через Auphonic: мягко, голос остаётся живым (проверено автором 04.11.2026).
 
   python3 -I chistka.py ВИДЕО_ИЛИ_ЗВУК [ВЫХОД.mp3]
+  python3 -I chistka.py ЗАПИСЬ.mov ЗАПИСЬ-чистая.mp4      выход — видео: та же картинка без пережатия, голос чистый (дальше — rezka.py)
 
 Шумодав static (постоянный гул), эхо комнаты −12 дБ, Voice AutoEQ (приятный тембр), мягкий компрессор, −16 LUFS.
 Без speech_isolation / studiovoice / bwe — они перерисовывают голос (на слух — «робот»).
@@ -51,6 +52,12 @@ def offset(ref, out):
     return best / 100
 
 
+def vstavit(src, golos, dst):
+    """Чистый голос в копию записи: картинка не пережимается, поворот телефона сохраняется."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-i", str(golos), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(dst)], check=True)
+
+
 def main():
     src = pathlib.Path(sys.argv[1]).resolve()
     dst = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else src.with_name(src.stem + "-чистый.mp3")
@@ -83,8 +90,12 @@ def main():
         # заставка бесплатного тарифа — в начале, мелодия — в конце: отрезаем обе, длина = исходнику (иначе голос отстаёт от видео)
         sh = offset(flac, raw)
         print(f"заставка Auphonic в начале: {sh:.2f} с — отрезаю", flush=True)
+        video = dst.suffix.lower() in (".mp4", ".mov", ".m4v")
+        mp3 = pathlib.Path(tmp) / "chisto.mp3" if video else dst
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{sh:.3f}", "-i", str(raw), "-t", f"{duration(flac):.3f}",
-                        "-c:a", "libmp3lame", "-b:a", "192k", str(dst)], check=True)
+                        "-c:a", "libmp3lame", "-b:a", "192k", str(mp3)], check=True)
+        if video:
+            vstavit(src, mp3, dst)
     print("готово:", dst)
 
 

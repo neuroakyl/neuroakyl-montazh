@@ -8,8 +8,13 @@
       ищет пины-видео через DuckDuckGo и качает их целиком (они короткие)
   python3 -I broll.py pix "factory conveyor" OUT_DIR [-n 6] [--min-w 1920] [--orient horizontal|vertical|all] [--photo]
       Pixabay API (ключ PIXABAY_KEY в .env): видео large/medium целиком, --photo — фото largeImageURL. -n максимум 20
-  python3 -I broll.py mix "factory" OUT_DIR [-n 6]
-      Mixkit без ключа: со страницы поиска берёт ролики, качает 1080 (если нет — 720)
+  python3 -I broll.py mix "factory" OUT_DIR [-n 8]
+      Mixkit без ключа. Сначала только лист превью с номерами (лёгкие копии, полминуты) — посмотреть глазами и выбрать
+  python3 -I broll.py mix "factory" OUT_DIR --vzyat 2,5
+      скачать выбранные номера в полном качестве (1080, нет — 720);  --srazu — качать первые -n без выбора
+  python3 -I broll.py polozhit КЛИП.mp4 ДВИЖОК [--at 2 --len 4] [--imya barber]
+      отрезок клипа → <движок>/public/clips/<имя>.mp4: кадр 9:16, частота как у ролика (без рывков), без звука.
+      В плане монтажа это kadr "broll:<имя>.mp4"
   python3 -I broll.py all "запрос" OUT_DIR [-n 4]
       pix + mix + yt с одним запросом и сразу лист превью
   python3 -I broll.py sheet OUT_DIR
@@ -30,15 +35,15 @@ UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/
 
 def log_source(out_dir, name, info):
     p = pathlib.Path(out_dir) / "sources.json"
-    data = json.loads(p.read_text()) if p.exists() else {}
+    data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     data[name] = info
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 # в названиях платных стоков почти всегда вотермарка — такие не берём
 BAD = ("shutterstock", "storyblocks", "pond5", "envato", "istock", "getty", "preview", "watermark", "adobe stock",
        "artgrid", "motion array", "videohive", "dreamstime", "depositphotos", "123rf", "alamy", "microstock",
-       # неприемлемо для аудитории клиента (правило Боба): йога/фитнес с девушками, откровенное, мультики, кино
+       # не для семейной аудитории и чужое: йога/фитнес с девушками, откровенное, мультики, кино
        "yoga", "pilates", "bikini", "sexy", "hot ", "babes", "workout", "fitness girl", "cartoon", "movieclips", "scene (")
 
 
@@ -170,16 +175,60 @@ def pix(query, out_dir, n, min_w, orient, photo):
     return got
 
 
-def mix(query, out_dir, n):
+def mix_spisok(query):
+    """→ ([id…], {id: страница}) со страницы раздела Mixkit"""
     slug = re.sub(r"[^\w]+", "-", query.lower()).strip("-")
     html = _get(f"https://mixkit.co/free-stock-video/{urllib.parse.quote(slug)}/").decode("utf8", "replace")
     pages = {}
-    for m in re.findall(r'href="(/free-stock-video/[^"]+?-(\d+)/)"', html):
+    for m in re.findall(r"(/free-stock-video/[a-z0-9-]+?-(\d+)/)", html):
         pages.setdefault(m[1], "https://mixkit.co" + m[0])
     ids = []
     for i in re.findall(r"assets\.mixkit\.co/videos/(\d+)/\1-\d+\.mp4", html):
         if i not in ids:
             ids.append(i)
+    return ids, pages
+
+
+def mix_prevyu(query, out_dir, n):
+    """Лёгкие копии (360p) и лист: выбирать глазами до загрузки. Полный клип весит десятки мегабайт, а годится один из пяти."""
+    d = pathlib.Path(out_dir) / "_превью"
+    d.mkdir(parents=True, exist_ok=True)
+    for f in d.glob("*"):
+        f.unlink()
+    try:
+        ids, pages = mix_spisok(query)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"✗ Mixkit: раздел «{query}» не открылся ({e.code}). Одно-два слова по-английски: city, family dinner, money")
+    vzyal = []
+    for i in ids[:n]:
+        try:
+            _download(f"https://assets.mixkit.co/videos/{i}/{i}-360.mp4", d / f"{len(vzyal) + 1:02d}-{i}.mp4")
+            vzyal.append(i)
+        except (urllib.error.URLError, TimeoutError):
+            continue
+    if not vzyal:
+        sys.exit(f"✗ Mixkit по запросу «{query}» ничего не отдал. Попробуй другое слово по-английски или broll.py pix (ключ PIXABAY_KEY)")
+    (d / "список.json").write_text(json.dumps({"query": query, "ids": vzyal, "pages": pages}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("лист превью: " + str(sheet(d, pechat=False)) + "\nстрока листа = номер, по три кадра с клипа:")
+    for k, i in enumerate(vzyal, 1):
+        name = re.search(r"/([a-z0-9-]+)-\d+/$", pages.get(i, ""))
+        print(f"{k:3}. {name.group(1).replace('-', ' ') if name else i}  ({duration(next(d.glob(f'{k:02d}-*.mp4'))):.0f} с)")
+    print(f'скачать нужные: python3 -I инструменты/broll.py mix "{query}" "{out_dir}" --vzyat 1,3')
+
+
+def mix(query, out_dir, n, nomera=None):
+    if nomera:
+        f = pathlib.Path(out_dir) / "_превью" / "список.json"
+        if not f.exists():
+            sys.exit(f"✗ сначала лист превью: broll.py mix \"{query}\" \"{out_dir}\"")
+        s = json.loads(f.read_text(encoding="utf-8"))
+        plohie = [x for x in nomera if not 1 <= x <= len(s["ids"])]
+        if s["query"] != query or plohie:
+            sys.exit(f"✗ в листе «{s['query']}» номера 1–{len(s['ids'])}" + (f", а {plohie} там нет" if plohie else f", а просишь «{query}»: сделай лист заново"))
+        ids, pages = [s["ids"][x - 1] for x in nomera], s["pages"]
+        n = len(ids)
+    else:
+        ids, pages = mix_spisok(query)
     got = 0
     for i in ids:
         if got >= n:
@@ -201,7 +250,36 @@ def mix(query, out_dir, n):
     return got
 
 
-def sheet(out_dir):
+def polozhit(klip, dvizhok, at, length, imya):
+    """Отрезок стока в движок ролика. Частоту подгоняем скоростью (24 → 25, 30 → 25): у стока нет речи, а повтор или пропуск кадров виден рывками."""
+    dv = pathlib.Path(dvizhok)
+    if not (dv / "src" / "lib.ts").exists():
+        sys.exit(f"✗ {dv}: это не папка движка ролика (нет src/lib.ts)")
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,width,height", "-of", "json", str(klip)],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"✗ не читается {klip}: {r.stderr.strip()[-200:]}")
+    s = json.loads(r.stdout)["streams"][0]
+    a, _, b = s["avg_frame_rate"].partition("/")
+    f0 = float(a) / float(b or 1)
+    ch = dv / "src" / "chastota.json"
+    m = re.search(r"export const FPS = (\d+)", (dv / "src" / "lib.ts").read_text(encoding="utf-8"))
+    fps = json.loads(ch.read_text(encoding="utf-8"))["fps"] if ch.exists() else int(m.group(1)) if m else 30
+    k = max(1, round(f0 / fps))      # 50 и 60 кадров — берём каждый второй
+    skorost = fps * k / f0           # 30 → 25 = чуть медленнее, 24 → 25 = чуть быстрее
+    out = dv / "public" / "clips" / f"{imya or pathlib.Path(klip).stem}.mp4"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}", *(["-t", f"{length * skorost + 0.2:.2f}"] if length else []), "-i", str(klip), "-an", "-map", "0:v:0",
+                    "-vf", f"setpts=(PTS-STARTPTS)/{skorost:.6f},fps={fps},scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,"
+                           "crop=1080:1920,setsar=1", *(["-frames:v", str(round(length * fps))] if length else []),
+                    "-r", str(fps), "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-g", "10", "-pix_fmt", "yuv420p",
+                    "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(out)], check=True)
+    uvel = max(1080 / s["width"], 1920 / s["height"])
+    print(f"{out.name}: {duration(out):.1f} с, {fps} к/с → kadr \"broll:{out.name}\""
+          + (f"\n! увеличен в {uvel:.1f} раза — может мылить, посмотри кадр" if uvel > 1.8 else ""))
+
+
+def sheet(out_dir, pechat=True):
     d = pathlib.Path(out_dir)
     clips = sorted(p for p in d.glob("*.mp4") if not p.name.endswith(".src.mp4"))
     rows = []
@@ -228,24 +306,34 @@ def sheet(out_dir):
                     f"vstack={len(rows)}" if len(rows) > 1 else "null", str(out)])
     for r in rows:
         r.unlink(missing_ok=True)
-    for i, c in enumerate(clips, 1):
-        print(f"{i}. {c.name}")
-    print(out)
+    if pechat:
+        for i, c in enumerate(clips, 1):
+            print(f"{i}. {c.name}")
+        print(out)
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["yt", "ytcut", "pin", "sheet", "pix", "mix", "all"])
+    ap.add_argument("cmd", choices=["yt", "ytcut", "pin", "sheet", "pix", "mix", "all", "polozhit"])
     ap.add_argument("a"); ap.add_argument("b", nargs="?")
-    ap.add_argument("-n", type=int, default=4)
-    ap.add_argument("--len", type=float, default=6)
+    ap.add_argument("-n", type=int)
+    ap.add_argument("--len", type=float)
+    ap.add_argument("--vzyat", help="mix: номера с листа превью через запятую"); ap.add_argument("--srazu", action="store_true", help="mix: качать без листа")
+    ap.add_argument("--imya", help="polozhit: имя клипа в движке")
     ap.add_argument("--at", type=float, default=0)
     ap.add_argument("--min-w", type=int, default=1920)
     ap.add_argument("--orient", choices=["horizontal", "vertical", "all"], default="all")
     ap.add_argument("--photo", action="store_true")
     a = ap.parse_args()
     if a.cmd == "sheet":
-        return sheet(a.a)
+        sheet(a.a)
+        return
+    if not a.b:
+        ap.error(f"{a.cmd}: нужен второй путь — куда положить")
+    if a.cmd == "polozhit":
+        return polozhit(a.a, a.b, a.at, a.len, a.imya)
+    n_svoi, a.n, a.len = a.n, a.n or 4, a.len or 6
     if a.cmd == "ytcut":
         ok = yt_cut(a.a, a.b, a.at, a.len)
         if ok:
@@ -257,8 +345,10 @@ def main():
     slug = re.sub(r"\W+", "-", a.a.lower()).strip("-")[:30]
     if a.cmd == "pix":
         return pix(a.a, out_dir, a.n, a.min_w, a.orient, a.photo)
+    if a.cmd == "mix" and (a.vzyat or a.srazu):
+        return mix(a.a, out_dir, n_svoi or 6, [int(x) for x in a.vzyat.split(",")] if a.vzyat else None)
     if a.cmd == "mix":
-        return mix(a.a, out_dir, a.n)
+        return mix_prevyu(a.a, out_dir, n_svoi or 8)
     if a.cmd == "all":
         for f, args in ((pix, (a.a, out_dir, a.n, a.min_w, a.orient, False)), (mix, (a.a, out_dir, a.n))):
             try:
@@ -274,7 +364,8 @@ def main():
             if (out_dir / name).exists():
                 log_source(out_dir, name, {"src": f"https://www.youtube.com/watch?v={vid}", "title": title, "at": round(at, 1), "len": a.len})
                 print(f"{name}\t{vid}\t{title[:70]}")
-        return sheet(out_dir)
+        sheet(out_dir)
+        return
     if a.cmd == "yt":
         for i, (vid, dur, title) in enumerate(yt_search(a.a, a.n)):
             at = max(2.0, dur * 0.35)

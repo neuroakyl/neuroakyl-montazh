@@ -13,6 +13,8 @@
 Спутник — Esri World Imagery (детально до улиц), подпись источника ставит сам компонент.
 """
 import json, os, subprocess, sys, time, urllib.parse, urllib.request
+import pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 UA = {"User-Agent": "montazh-karta/1.0 (video map tool)"}
 ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"

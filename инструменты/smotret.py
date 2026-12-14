@@ -6,6 +6,7 @@
   gemini.md — разбор Gemini: речь с таймкодами, структура, монтаж, музыка/SFX, голос, приёмы.
 """
 import argparse, pathlib, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 WATCH = pathlib.Path(__file__).resolve().parent / "watch.py"
 PROMPT = """Ты — сильный монтажёр и саунд-дизайнер вирусных Reels. Разбери ролик для того, кто будет делать ролик в том же стиле (не копию).

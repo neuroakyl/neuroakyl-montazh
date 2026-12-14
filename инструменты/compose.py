@@ -6,6 +6,8 @@
 предыдущего (или фон трека). Трек должен быть видео (mp4); аудио-трек — сначала сделай mp4 с чёрным/любым кадром.
 """
 import argparse, json, subprocess, pathlib
+import sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 ap = argparse.ArgumentParser()
 ap.add_argument("--track", required=True); ap.add_argument("--segs", required=True); ap.add_argument("--vdir", required=True)
 ap.add_argument("--out", required=True); ap.add_argument("--w", type=int, default=1080); ap.add_argument("--h", type=int, default=1920)

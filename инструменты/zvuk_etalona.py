@@ -8,6 +8,7 @@
 характера звука; время ударов — из замера, не из ответа модели.
 """
 import json, pathlib, subprocess, sys, tempfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import watch  # noqa: E402

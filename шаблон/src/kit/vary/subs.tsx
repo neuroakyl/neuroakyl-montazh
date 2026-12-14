@@ -1,7 +1,7 @@
 import React from "react";
 import { W, k, lerp, sharp, back, words as WORDS, type Word } from "../../lib";
 import { chunks } from "../live";
-import { B, P, font, hexA } from "./recept";
+import { B as BREND, P, font, hexA, naVideo } from "./recept";
 import { SUB } from "../raskladka"; // 29.11: single — потолок крупного как у всего ролика (было 120 — «огромно»)
 
 /**
@@ -12,6 +12,7 @@ import { SUB } from "../raskladka"; // 29.11: single — потолок круп
  * outline — контур, звучащее залито; pill — кусок на тёмной капсуле; glow — неоновое свечение; lower — спокойные строчные
  * в две строки; bounce — звучащее слово подпрыгивает; marker — маркер-выделитель за словом.
  */
+const B = { ...BREND, accent: naVideo(BREND.accent) };
 export const SUBS = ["build", "karaoke", "box", "single", "underline", "outline", "pill", "glow", "lower", "bounce", "marker"] as const;
 
 const clean = (s: string) => s.replace(/[«»"…]/g, "").replace(/\.\.\./g, "");
@@ -139,7 +140,7 @@ export const Subs: React.FC<{ t: number; y?: number; list?: Word[]; hide?: [numb
   if (kd === "pill")
     return (
       <div style={{ ...wrap, left: 0, right: 0 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0 20px", background: hexA(B.dark, 0.82), borderRadius: 60, padding: "14px 40px", maxWidth: W - 120 }}>{inner}</div>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0 20px", background: hexA(B.dark, 0.82), borderRadius: 60, padding: "14px 40px", maxWidth: W - 220 }}>{inner}</div>
       </div>
     );
   return <div style={{ ...wrap, isolation: "isolate" }}>{inner}</div>;

@@ -9,6 +9,7 @@
 Дорожка: keys [[t, cx, cy, s]] — центр лица и сторона квадрата в пикселях показанного кадра, сглажено.
 """
 import argparse, json, pathlib, subprocess, sys, tempfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 HERE = pathlib.Path(__file__).resolve().parent
 BIN = HERE / ".litsa-bin"  # собранная программа (в Git не идёт)

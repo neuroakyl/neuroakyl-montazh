@@ -20,6 +20,7 @@ Mac и Windows, Python 3.9+, без лишних пакетов; ffmpeg и yt-dl
 """
 import argparse, collections, concurrent.futures as cf, json, os, pathlib, platform, re, shutil, subprocess, sys, threading, time
 import urllib.error, urllib.parse, urllib.request, zipfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 try:
     sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")

@@ -6,6 +6,7 @@
   ОШИБКА     текст под интерфейсом Instagram: низ ближе 380 px, верх выше 220 px, справа под кнопками (ремесло.md §7)
   ОШИБКА     стоп-кадр перед концовкой: картинка застыла на стыке с концовкой (память avatar-no-freeze-before-cta)
   замечание  мелкий текст (не прочитать с телефона)
+  замечание  в первую секунду на экране нет крупного текста: без звука тема не читается
   замечание  дубль текста: плашка повторяет субтитр в том же кадре
   замечание  чужой текст: слова, которых нет ни в сценарии, ни в коде ролика (вотермарка, титры исходника)
   замечание  Б-ролл (видео) на весь кадр растянется больше чем в 1,5 раза — мыло
@@ -13,6 +14,7 @@
 Только тело ролика: концовка — готовый ролик со своей проверкой.
 """
 import difflib, json, pathlib, platform, re, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 HERE = pathlib.Path(__file__).resolve().parent
 SWIFT, BIN = HERE / "tekst.swift", HERE / ".tekst-bin"
@@ -118,6 +120,7 @@ def proverit_tekst(video, src=None, dur=None):
         return svoy[slovo]
 
     zona, melk, dubl, chuzh = {}, {}, {}, {}
+    start_tekst = False  # заголовок с первого кадра: тема читается без звука (hook.py — про слова, здесь — про экран)
     for fr in d["frames"]:
         t = fr["t"]
         if t > konec + 0.2:
@@ -125,6 +128,8 @@ def proverit_tekst(video, src=None, dur=None):
         boxes = [b for b in fr["boxes"] if b[5] >= 0.5 and b[4] >= 14 * s and not any(norm(p) in norm(b[0]) for p in PODPISI)
                  and re.search(r"[А-ЯA-Z0-9]{2,}", norm(b[0]))
                  and not (b[2] > H - 70 * s and b[4] < 30 * s)]  # полоска подписей карты у самого низа
+        if t <= 1.0 and any(b[4] >= 40 * s for b in boxes):
+            start_tekst = True
         for txt, x, y, w, h, c in boxes:
             k = norm(txt).strip()
             if y + h > H - NIZ * s:
@@ -146,6 +151,9 @@ def proverit_tekst(video, src=None, dur=None):
                 if len(na) >= 4 and len(nb) >= 4 and difflib.SequenceMatcher(None, na, nb).ratio() >= 0.85:
                     dubl.setdefault(min(na, nb), []).append(t)
 
+    if not start_tekst and d["frames"]:
+        warns.append("в первую секунду на экране нет крупного текста: без звука тема не читается "
+                     "(заголовок стоит с первого кадра, без вылета; задумано иначе — оставь)")
     po_zone = {}
     for (kak, k, pochemu), (a, b) in podryad(zona).items():
         po_zone.setdefault(kak, []).append((a, b, k, pochemu))

@@ -1,12 +1,15 @@
 import { Easing, getStaticFiles, interpolate } from "remotion";
 import { CTA } from "./settings";
 import WORDS from "./words.json";
+import CHASTOTA from "./chastota.json";
 
 // Тайминги слов голоса: [{ text, start, end }] в секундах (голос — инструменты/golos.py, или MMS — words.py)
-export type Word = { text: string; start: number; end: number };
+// stroka — здесь кончается строка субтитров (rezka.py: черта «|» в файле фраз), pause_after — пауза после слова, с
+export type Word = { text: string; start: number; end: number; stroka?: boolean; pause_after?: number };
 export const words = WORDS as Word[];
 
-export const FPS = 30;
+// частота — из src/chastota.json: у ролика из живой записи она такая же, как у записи (rezka.py), иначе картинка дёргается
+export const FPS: number = CHASTOTA.fps;
 export const W = 1080;
 export const H = 1920;
 // тело ролика: последнее слово + хвост 0,9 с; с готовой концовкой (settings.ts CTA) — + 0,35 с и концовка

@@ -9,6 +9,7 @@
 секунду каждой ячейки (слева направо, сверху вниз, с 1) печатает JSON — поле yacheyka_sek.
 """
 import argparse, json, math, pathlib, shutil, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 COLS = 9
 FONTS = ["/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",

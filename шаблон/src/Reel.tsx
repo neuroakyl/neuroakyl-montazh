@@ -1,11 +1,10 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame } from "remotion";
+import { AbsoluteFill, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { useFonts } from "./fonts";
 import { BODY_END, FPS, at } from "./lib";
 import { CalendarChaos } from "./kit/cards";
 import { MindMap, TableFill } from "./kit/schemes";
 import { StackLines, StepSlate, TitleRows } from "./kit/text";
-import { Ending } from "./kit/cta";
 import { Grain } from "./kit/live";
 import { Shots, resolveShots, type Shot } from "./kit/shots";
 import { CTA } from "./settings";
@@ -125,7 +124,14 @@ export const Reel: React.FC = () => {
         </AbsoluteFill>
       )}
       {ready && t < BODY_END && <Subs t={t} y={1330} />}
-      {CTA && t >= BODY_END && <Ending t={t} start={BODY_END} cfg={CTA} />}
+      {/* готовая концовка — видео как есть (свой звук и музыка — в sound.tsx) */}
+      {CTA && (
+        <Sequence from={Math.round(BODY_END * FPS)} layout="none">
+          <AbsoluteFill>
+            <OffthreadVideo src={staticFile(CTA.video)} muted style={{ width: "100%", height: "100%" }} />
+          </AbsoluteFill>
+        </Sequence>
+      )}
       <Grain t={t} />
       <Handle />
       <Sound shots={resolveShots(list)} />

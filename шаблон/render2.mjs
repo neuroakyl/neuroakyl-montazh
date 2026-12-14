@@ -16,6 +16,7 @@ const VERSII = list.split(",");
 const TAIL = Number(process.env.TAIL ?? 14); // с: хвост с запасом — концовка «Б» ≈ 11 с
 const VYBOR = path.resolve("src/vybor.json");
 const orig = fs.readFileSync(VYBOR, "utf-8");
+const origT = fs.statSync(VYBOR).mtime; // вернуть и время правки: иначе deliver.py считает vybor.json «кодом новее рендера» (ролик 121, 10.12.2026)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "render2-"));
 const OPT = { codec: "h264", crf: 17, concurrency: 3, timeoutInMilliseconds: 180000, imageFormat: "jpeg", jpegQuality: 100, chromiumOptions: { gl: "angle" }, muted: true };
 const t0 = Date.now();
@@ -76,7 +77,7 @@ try {
   // 4. звук — ЦЕЛИКОМ на каждую версию. Склейку звука пробовали 24.11 на 68: хвост, отрендеренный отдельно, на 16 сэмплов
   //    сдвинут и по сигналу не совпадает с цельным (разница до уровня самого сигнала) — звук не режем.
   //    Параллельно обе версии — не быстрее (проверено 24.11: 419 с и так и так), поэтому по очереди: меньше памяти.
-  for (const v of VERSII) await renderMedia({ serveUrl: B[v].serveUrl, composition: B[v].comp, codec: "wav", timeoutInMilliseconds: 180000, outputLocation: `${prefix}/out-${v}.wav` });
+  for (const v of VERSII) await renderMedia({ serveUrl: B[v].serveUrl, composition: B[v].comp, codec: "wav", chromiumOptions: OPT.chromiumOptions, timeoutInMilliseconds: 180000, outputLocation: `${prefix}/out-${v}.wav` });
   log("звук готов");
   for (const v of VERSII) {
     const { comp } = B[v];
@@ -90,5 +91,6 @@ try {
   }
 } finally {
   fs.writeFileSync(VYBOR, orig);
+  fs.utimesSync(VYBOR, origT, origT);
   fs.rmSync(tmp, { recursive: true, force: true });
 }

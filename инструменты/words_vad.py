@@ -8,6 +8,8 @@
 Выход как у words.py: [{"text", "start", "end", "pause_after"?}].
 """
 import argparse, json, re, subprocess, sys
+import pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 
 def speech_segments(path, noise, min_sil):

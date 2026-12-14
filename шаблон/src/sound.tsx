@@ -35,19 +35,20 @@ export const shotCues = (shots: { a: number; tr?: string }[]): Cue[] => {
 // Реплики ролика. Пример: [at("слово") - 0.05, "pop", -5]  — файл public/sfx/pop.wav. Пик звука — на пик движения.
 export const CUES = (): Cue[] => [];
 
+// музыка ролика играет до самого конца, и под готовой концовкой тоже (Бобби, 30.11: «как раньше, музыка продолжается»), затухание — последняя секунда
 const musicVol = (f: number) =>
   db(REEL.musicDb) * interpolate(f / FPS, [0, 0.3, DURATION - 1.0, DURATION], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 
-export const Sound: React.FC<{ shots?: { a: number; tr?: string }[] }> = ({ shots = [] }) => (
+export const Sound: React.FC<{ shots?: { a: number; tr?: string }[]; cues?: Cue[] }> = ({ shots = [], cues = [] }) => (
   <>
     {REEL.voice && <Audio src={staticFile("voice.wav")} volume={db(2)} endAt={CTA ? Math.round(BODY_END * FPS) : undefined} />}
-    {CTA?.audio && (
+    {CTA && (
       <Sequence from={Math.round(BODY_END * FPS)}>
-        <Audio src={staticFile(CTA.audio)} volume={db(2)} />
+        <Audio src={staticFile(CTA.video)} />
       </Sequence>
     )}
     {REEL.music && <Audio src={staticFile("music.wav")} volume={musicVol} />}
-    {[...shotCues(shots), ...CUES()]
+    {[...shotCues(shots), ...CUES(), ...cues]
       .filter(([, name]) => has(`sfx/${name}.wav`))
       .map(([t, name, g = 0, dur], i) => (
         <Sequence key={i} from={Math.max(0, Math.round(t * FPS))} durationInFrames={Math.round((dur ?? 1.5) * FPS)}>

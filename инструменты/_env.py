@@ -4,12 +4,27 @@
 (пакет «Умный Claude» и контент-завод держат все ключи там). Уже заданное раньше не перезаписывается.
 Библиотека звуков и музыки — в MONTAZH_LIB (из local.md/.env), по умолчанию <репозиторий>/библиотека (в Git не попадает).
 """
-import os, pathlib, platform, shutil
+import os, pathlib, platform, shutil, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OBSHCHIE = pathlib.Path.home() / ".claude" / ".env"
 WIN = platform.system() == "Windows"
 VENV_BIN = ROOT / ".venv" / ("Scripts" if WIN else "bin")
+# ffmpeg, ffprobe и node из окружения движка — раньше системных: на чистом компьютере других нет, а скрипты зовут их по имени.
+# Достаточно `import _env` в начале инструмента.
+if VENV_BIN.exists() and str(VENV_BIN) not in os.environ.get("PATH", "").split(os.pathsep):
+    os.environ["PATH"] = str(VENV_BIN) + os.pathsep + os.environ.get("PATH", "")
+
+
+def v_okruzhenii(*pakety):
+    """Инструменту нужны пакеты (numpy, pillow), а запустили его системным Python — перезапускает себя Python-ом движка, человек не замечает."""
+    import importlib.util, subprocess
+    if all(importlib.util.find_spec(p) for p in pakety):
+        return
+    py = VENV_BIN / ("python.exe" if WIN else "python")
+    if not py.exists() or os.environ.get("MONTAZH_V_OKRUZHENII"):
+        raise SystemExit(f"✗ нет пакетов {', '.join(pakety)}: запусти установку монтажа — {'py' if WIN else 'python3'} \"{ROOT / 'install.py'}\"")
+    sys.exit(subprocess.run([str(py), "-I", "-X", "utf8", *sys.argv], env={**os.environ, "MONTAZH_V_OKRUZHENII": "1"}).returncode)
 
 
 def _read(f):

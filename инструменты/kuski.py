@@ -12,6 +12,7 @@
     Деталь kit/litso.tsx по live считает, когда уходить из лица (vyhod), proverka.py по нему ищет застывания.
 """
 import argparse, json, pathlib, re, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env  # noqa: E402,F401  ffmpeg и node из .venv движка: на чистом компьютере других нет
 
 
 def dlit(p):
@@ -24,6 +25,9 @@ def dlit(p):
 
 def fps_rolika(dv):
     t = (dv / "src" / "lib.ts")
+    ch = dv / "src" / "chastota.json"
+    if ch.exists():
+        return json.loads(ch.read_text(encoding="utf-8"))["fps"]
     m = re.search(r"export const FPS = (\d+)", t.read_text(encoding="utf-8")) if t.exists() else None
     return int(m.group(1)) if m else 30
 

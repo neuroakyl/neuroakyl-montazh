@@ -1,13 +1,19 @@
 """Проверка готового ролика перед сдачей — то, что можно мерить кодом, без глаз.
 
-  python3 -I proverka.py ВИДЕО.mp4 [--src ПАПКА_src]
+  python3 -I proverka.py ВИДЕО.mp4 [--src ПАПКА_src] [--telo body.mp4]
 
 Что ловит:
   ОШИБКА  дешёвые звуки в public/sfx и public/pak ролика: яркий тональный звон (колокольчик, монетка, shimmer);
   ОШИБКА  клип в public/clips не в частоте ролика (HeyGen 25 к/с при ролике 30) — кадры повторяются, лицо дёргается;
   ОШИБКА  в сценах меньше 3 приёмов ядра трендового монтажа (разбор 22 эталонов 25.10: мелкое+огромное, слово из размытия,
           отъезд-склейка, текст за спикером, пример-вырезка вперёд, вспышка со свушем) — Бобби 27.11;
-  ОШИБКА  нет плана монтажа src/plan.json или он не проходит plan.py proverka (Бобби 27.11: сначала план, потом сцены);
+  ОШИБКА  нет плана монтажа src/plan.json или он не проходит plan.py proverka (Бобби 27.11: сначала план, потом сцены).
+          Ролик БЕЗ аватара (faceless 3D, 101–108: нет кусков лица, файлов аватара и сцен с аватаром) вместо плана под лицо проходит
+          проверку плана шотов (shots.py: дыры, хвост без картинки, нет рендера шота) — ложной «нет плана монтажа» там больше нет;
+  ОШИБКА  код новее рендера (svezhest_koda): файл в --src изменён позже body.mp4 (или самого видео) — правка не попала в видео,
+          перерендерь (ролик 107, 06.12: правка субтитров не попала в body.mp4, увидел только критик). --prinyat это не обходит;
+  замечание  плашка с крупными словами гасит субтитры (bigActive), а голос под ней говорит слова, которых в плашке нет — без звука
+          не прочесть (ролик 107: хук «кемени тоодон ашырышат» гас под плашкой «300 М»);
   ОШИБКА  лицо аватара застыло (freezedetect по области лица у каждого куска из src/litso.json, порог 0,12 с) — обычно стык
           «лицо → Б-ролл»: клип дотянут стоп-кадром или переход держит лицо дольше живого клипа (Бобби 26.11, ролик 74);
   ОШИБКА  чёрные кадры посреди ролика (blackdetect ≥1 кадра): дыра между планами — план кончился на vyhod()/слове,
@@ -20,10 +26,11 @@
 Новые пороги — только из ручных эталонов Бобби, разобранных покадрово (референсы/ручной-отбор).
 src ищется сам: рядом с видео (движок/src) или ./src. deliver.py вызывает проверку перед сдачей: при ОШИБКАХ ролик не сдаётся.
 """
-import json, pathlib, re, subprocess, sys
+import json, pathlib, re, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # tekst.py рядом; при python3 -I папка скрипта не в пути
+import _env  # noqa: E402,F401  ffmpeg из .venv движка
 LUFS, TRUE_PEAK = -14.0, -1.0  # правило сдачи (deliver.py)
 
 
@@ -144,18 +151,24 @@ def chernye(video):
     return out
 
 
-# Ядро трендового монтажа — разбор 22 эталонов Бобби 25.10 (../референсы/trend-montage/РАЗБОР.md), детали kit/trend.tsx.
+# Ядро трендового монтажа — разбор 22 эталонов Бобби 25.10, детали kit/trend.tsx, описание — приёмы.md «Тренд».
 # Ролики 60–74 ставили почти только Flash (Бобби 27.11: «разбирали, а самое важное ты не применяешь»).
 YADRO = {"BigSmall": "мелкое + огромное (смешанные шрифты, ключевое жирным)", "BlurWords": "слово из размытия",
          "PullIn": "отъезд-склейка", "BehindText": "текст за спикером", "PopForward": "пример-вырезка вылетает вперёд",
          "Flash": "вспышка-переход со свушем", "PushCut": "толчок в склейку (свод 27.11)"}
 YADRO_MIN = 3
-DEMO = {"TrendDemo.tsx", "Varianty.tsx", "NovoeDemo.tsx", "KartaDemo.tsx", "Root.tsx", "Cover.tsx", "Povtor.tsx"}
+DEMO = {"Zhivoe.tsx", "TrendDemo.tsx", "Varianty.tsx", "NovoeDemo.tsx", "KartaDemo.tsx", "Root.tsx", "Cover.tsx", "Povtor.tsx"}
+
+
+def zhivoe(src):
+    """сцену ролика ведёт шаблонный Zhivoe.tsx (живая запись, rezka.py)"""
+    r = pathlib.Path(src) / "Reel.tsx"
+    return r.exists() and '"./Zhivoe"' in r.read_text(encoding="utf-8", errors="ignore")
 
 
 def tryuki(src):
     """сколько приёмов ядра реально стоит в сценах ролика; Title с рецептом tekst=blur считается словом из размытия"""
-    if not src:
+    if not src or zhivoe(src):  # ролик из живой записи собирается строго по plan.json: приёмы ядра считает plan.py
         return []
     txt = " ".join(f.read_text(encoding="utf-8", errors="ignore") for f in src.glob("*.tsx") if f.name not in DEMO)
     est = {n for n in YADRO if re.search(r"<" + n + r"\b", txt)}
@@ -181,6 +194,124 @@ def stil_donora(src):
         return json.loads((src / "stil.json").read_text(encoding="utf-8"))["stil"] == "kels-ai"
     except Exception:
         return False
+
+
+# ---------- свежесть кода: правка в src не попала в видео (ролик 107, 06.12.2026) ----------
+SVEZHEST_PROPUSK = {"plan.json", "cover.json", "Cover.tsx"}  # обложка и план в body.mp4 не рендерятся
+
+
+def svezhest_koda(video, src=None, telo=None):
+    """→ [ошибка] если любой файл в src новее тела ролика (body.mp4 рядом с видео; нет — само видео; --telo — явно). Тело собирает Remotion
+    из src: правка позже рендера в видео не попала. Без src или без тела проверять нечем — []. Допуск 1 с (точность файловой системы)."""
+    src = najti_src(video, src)
+    v = pathlib.Path(video).resolve()
+    if not src or not src.is_dir():
+        return []
+    ref = pathlib.Path(telo).resolve() if telo else v.parent / "body.mp4"
+    if not ref.exists():
+        ref = v
+    if not ref.exists():
+        return []
+    t0 = ref.stat().st_mtime
+    nov = []
+    for f in src.rglob("*"):
+        if not f.is_file() or any(x.startswith(".") or x in ("node_modules", "__pycache__") for x in f.relative_to(src).parts):
+            continue
+        rel = f.relative_to(src)
+        if f.name in SVEZHEST_PROPUSK or rel.parts[0] == "cover" or f.suffix in (".md", ".txt", ".log", ".pyc"):
+            continue
+        if f.stat().st_mtime > t0 + 1.0:
+            nov.append((f.stat().st_mtime, rel))
+    if not nov:
+        return []
+    nov.sort(reverse=True)
+    hm = lambda t: time.strftime("%d.%m %H:%M:%S", time.localtime(t))
+    dt = nov[0][0] - t0
+    razn = f"{dt / 60:.0f} мин" if dt >= 90 else f"{dt:.0f} с"
+    return [f"код новее рендера — перерендерь: {nov[0][1]} изменён {hm(nov[0][0])}, а {ref.name} собран {hm(t0)} (на {razn} раньше)"
+            + (f"; ещё {len(nov) - 1} файл(ов) новее: " + ", ".join(str(r) for _, r in nov[1:4]) + (" …" if len(nov) > 4 else "") if len(nov) > 1 else "")
+            + ". Этих правок в видео нет — пересобери тело (сборка.sh / npx remotion render) и сдавай заново"]
+
+
+# ---------- плашка гасит субтитры, а голос под ней говорит то, чего в плашке нет (ролик 107, 06.12.2026) ----------
+BIG_ITEM = re.compile(r'\{[^{}]*?\bat:\s*([\d.]+)\s*,\s*to:\s*([\d.]+)\s*,[^{}]*?\bmain:\s*"([^"]*)"(?:[^{}]*?\bsmall:\s*"([^"]*)")?[^{}]*?\}')
+# числительные (кыргызча и по-русски): плашка с цифрой читает их за голос — «үч жүз метр» = «300 М»
+CHISLA = {"бир", "эки", "үч", "төрт", "беш", "алты", "жети", "сегиз", "тогуз", "он", "жыйырма", "отуз", "кырк", "элүү", "алтымыш", "жетимиш", "сексен",
+          "токсон", "жүз", "миң", "жарым", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять", "двадцать",
+          "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто", "сто", "двести", "триста", "тысяча", "тысяч"}
+CHISLA_KORNI = ("миллион", "миллиард", "триллион", "пайыз", "процент", "тысяч")
+SIMVOLY = {"$": ("доллар", "долл"), "%": ("пайыз", "процент"), "€": ("евро",), "₸": ("теңге", "тенге"), "°": ("градус", "градус")}
+
+
+def _slova(s):
+    return [w for w in re.findall(r"[\w$%€₸°]+", s.lower().replace("ё", "е")) if w]
+
+
+def _v_plashke(w, tokeny, cifra):
+    """слово голоса w есть в плашке: то же слово/основа (общий корень ≥4), число при цифре в плашке, аббревиатура (м, см, млрд), символ ($, %)"""
+    if cifra and (w.isdigit() or w in CHISLA or w.startswith(CHISLA_KORNI)):
+        return True
+    for t in tokeny:
+        if w == t or (len(w) >= 4 and len(t) >= 4 and (w.startswith(t[:4]) and t.startswith(w[:4]))):
+            return True
+        if t in SIMVOLY and w.startswith(SIMVOLY[t]):
+            return True
+        if t.isalpha() and len(t) <= 4 and t[0] == w[0] and re.search(".*".join(re.escape(c) for c in t), w):  # аббревиатура: буквы по порядку
+            return True
+    return False
+
+
+def plashki_gasyat_subtitry(src):
+    """→ [замечания]. В сценах ролика: массив BIG (крупные слова {at, to, main, small}) + bigActive (гасит субтитры на время плашки). Если под
+    плашкой (words.json в src) голос говорит слова ≥3 букв, которых в плашке нет, — без звука их не прочесть: сузить bigActive (в 107:
+    `t >= 2.36 && BIG.some(…)` — хук не гаснет) или вписать слова в small. Одно лишнее слово — не шум, предупреждаем с двух."""
+    if not src or not (src / "words.json").exists():
+        return []
+    try:
+        ws = json.loads((src / "words.json").read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    M = lambda t: t
+    if (src / "words-klon.json").exists():  # переозвучка (ролик 101): времена плашек записаны по старому голосу, kit переводит их M(t)
+        try:
+            old = [w["start"] for w in json.loads((src / "words-klon.json").read_text(encoding="utf-8"))]
+            new = [w["start"] for w in ws]
+
+            def M(t):
+                if t <= old[0]:
+                    return t
+                for i in range(1, len(old)):
+                    if t <= old[i]:
+                        return new[i - 1] + (t - old[i - 1]) * (new[i] - new[i - 1]) / max(1e-3, old[i] - old[i - 1])
+                return new[-1] + (t - old[-1])
+        except Exception:
+            pass
+    out = []
+    for f in sorted(src.glob("*.tsx")):
+        if f.name in DEMO or f.name in ("Klipy.tsx", "Reel.tsx", "ui.tsx", "sound.tsx", "Poverh.tsx"):
+            continue
+        txt = f.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"const bigActive\s*=\s*\(t[^)]*\)\s*=>\s*([^;\n]+)", txt)
+        if not m:  # субтитры плашкой не гасятся — нечего проверять
+            continue
+        g = re.search(r"t\s*>=\s*([\d.]+)\s*&&", m.group(1))
+        gate = float(g.group(1)) if g else 0.0
+        remap = M if "M(b.at)" in txt else (lambda t: t)
+        for a, b, main, small in BIG_ITEM.findall(txt):
+            lo, hi = max(remap(float(a)) - 0.05, gate), remap(float(b))
+            if hi <= lo:
+                continue
+            plate = (main + " " + (small or "")).lower().replace("ё", "е")
+            tokeny = _slova(plate)
+            cifra = bool(re.search(r"\d", plate))
+            net = [re.sub(r"[^\w]", "", w["text"].lower()) for w in ws if lo <= (w["start"] + w["end"]) / 2 <= hi]
+            net = [w for w in net if len(w) >= 3 and not _v_plashke(w, tokeny, cifra)]
+            if len(net) >= 2:
+                out.append(f"плашка «{main}{' / ' + small if small else ''}» ({lo:.2f}–{hi:.2f} с, {f.name}) гасит субтитры, а голос говорит «{' '.join(net)}» — "
+                           f"в плашке этого нет, без звука не прочесть. Сузить bigActive для этой плашки (хук не гасить: `t >= 2.36 && …`) или вписать слова в small")
+    if len(out) > 3:  # у каждого 3D-ролика плашки гасят речь — не засорять сдачу: первые три (хук важнее), остальное счётчиком
+        out = out[:3] + [f"…и ещё {len(out) - 3} плашек гасят субтитры так же (python3 -I proverka.py ВИДЕО --src … покажет те же замечания)"]
+    return out
 
 
 def proverit(video, src=None):
@@ -228,6 +359,13 @@ def proverit(video, src=None):
     e2, w2 = tekst.proverit_tekst(video, src, dur)
     errs += e2
     warns += w2
+    if src and not donor:
+        warns += plashki_gasyat_subtitry(src)
+    if src:  # начало без приветствия и разгона (hook.py, 09.12.2026)
+        import hook
+        e3, w3 = hook.proverit_hook(src)
+        errs += e3
+        warns += w3
     return errs, warns, dur
 
 
@@ -237,10 +375,14 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     opt = lambda n: a[a.index(n) + 1] if n in a else None
     errs, warns, dur = proverit(a[0], opt("--src"))
+    errs += svezhest_koda(a[0], opt("--src"), opt("--telo"))
     print(f"ролик {dur:.1f} с")
     for e in errs:
         print("ОШИБКА  " + e)
     for w in warns:
         print("замечание  " + w)
     print("итог: " + ("есть ошибки — до показа исправить" if errs else "ошибок нет"))
+    import status
+    status.otmetit(najti_src(a[0], opt("--src")), "проверка с ошибками" if errs else "проверка без ошибок",
+                   f"{pathlib.Path(a[0]).name}, ошибок {len(errs)}, замечаний {len(warns)}")
     sys.exit(1 if errs else 0)
