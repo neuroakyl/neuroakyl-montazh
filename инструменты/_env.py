@@ -71,8 +71,27 @@ def ytdlp():
     load_env()
     if os.environ.get("YTDLP", "").strip():
         return os.path.expanduser(os.environ["YTDLP"].strip())
-    p = VENV_BIN / ("yt-dlp.exe" if WIN else "yt-dlp")
-    return str(p) if p.exists() else (shutil.which("yt-dlp") or "yt-dlp")
+    # свежий из .venv-yt (install.py ставит его, когда .venv на Python 3.9), потом из .venv
+    for d in (ROOT / ".venv-yt" / ("Scripts" if WIN else "bin"), VENV_BIN):
+        p = d / ("yt-dlp.exe" if WIN else "yt-dlp")
+        if p.exists():
+            return str(p)
+    return shutil.which("yt-dlp") or "yt-dlp"
+
+
+def yt_js(ytdlp_put):
+    """Флаг Node для yt-dlp: без JS-движка YouTube отдаёт куски через раз (16.12.2026: 3 из 6 против 6 из 6). Node — из движка.
+    Старый yt-dlp (до 2025.11.12) такого флага не знает — ему ничего не передаём."""
+    import subprocess
+    node = VENV_BIN / "node" if not WIN else next((p for p in (VENV_BIN / "node.exe", ROOT / ".venv" / "Scripts" / "node.exe") if p.exists()), None)
+    node = str(node) if node and node.exists() else shutil.which("node")
+    if not node:
+        return []
+    try:
+        v = subprocess.run([ytdlp_put, "--version"], capture_output=True, text=True, timeout=60).stdout.strip().splitlines()[-1]
+        return ["--js-runtimes", f"node:{node}"] if tuple(map(int, v.split(".")[:3])) >= (2025, 11, 12) else []
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return []
 
 
 def cookies():

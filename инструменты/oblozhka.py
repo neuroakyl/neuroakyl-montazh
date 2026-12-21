@@ -21,7 +21,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _env
 
 HERE = pathlib.Path(__file__).resolve().parent
-BRAND = _env.ROOT / "обложка-бренд.json"  # стиль аккаунта, в Git не идёт (у каждого свой)
+# стиль аккаунта, в Git не идёт (у каждого свой). Продюсер с несколькими клиентами — свой файл на клиента: OBLOZHKA_BREND=путь
+BRAND = pathlib.Path(_env.os.environ["OBLOZHKA_BREND"]).expanduser() if _env.os.environ.get("OBLOZHKA_BREND") else _env.ROOT / "обложка-бренд.json"
 BIN = HERE / ".vyrezat-bin"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 # Готовые стили: главный цвет + чёрный + белый. Акцент проверяется на контраст при сборке.

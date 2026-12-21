@@ -47,8 +47,20 @@ if not (BIN / f"python{EXE}").exists():
     run([sys.executable, "-m", "venv", VENV], check=True)
 py = BIN / f"python{EXE}"
 run([py, "-m", "pip", "install", "-q", "--upgrade", "pip"], check=True)
-run([py, "-m", "pip", "install", "-q", "--upgrade", "yt-dlp", "fonttools", "static-ffmpeg", "nodeenv", "numpy", "pillow"], check=True)
+run([py, "-m", "pip", "install", "-q", "--upgrade", "yt-dlp[default]", "fonttools", "static-ffmpeg", "nodeenv", "numpy", "pillow"], check=True)
 ok("yt-dlp, fonttools")
+# yt-dlp бросил Python 3.9 (системный на новом Mac): на нём YouTube отвечает «page needs to be reloaded» и Б-роллы не качаются.
+# Тогда свежий yt-dlp — в отдельном .venv-yt на Python 3.12: uv ставится из PyPI и сам скачивает Python, без прав администратора.
+if run([py, "-c", "import sys; sys.exit(sys.version_info < (3, 10))"]).returncode:
+    YT, ue = ROOT / ".venv-yt", {k: v for k, v in env().items() if k != "VIRTUAL_ENV"}
+    ue["UV_PYTHON_INSTALL_DIR"] = str(ROOT / ".uv-python")
+    ytpy = YT / ("Scripts" if WIN else "bin") / f"python{EXE}"
+    run([py, "-m", "pip", "install", "-q", "--upgrade", "uv"], env=ue)
+    if not ytpy.exists():
+        run([py, "-m", "uv", "venv", "-q", "--python", "3.12", YT], env=ue)
+    r = run([py, "-m", "uv", "pip", "install", "-q", "--upgrade", "--python", ytpy, "yt-dlp[default]"], env=ue)
+    ok("свежий yt-dlp для YouTube (.venv-yt, Python 3.12)") if r.returncode == 0 and ytpy.exists() else \
+        bad("свежий yt-dlp не встал: Б-роллы с YouTube не скачаются (Mixkit, Pixabay и свои съёмки работают). Запусти install.py ещё раз")
 # ffmpeg: static-ffmpeg качает сборку под систему; кладём ffmpeg/ffprobe рядом с python, чтобы они были в PATH окружения
 out = run([BIN / f"static_ffmpeg_paths{EXE}"], capture_output=True, text=True, env=env()).stdout
 paths = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)

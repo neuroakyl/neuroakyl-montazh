@@ -47,3 +47,7 @@ __pycache__/
 доработка-*/
 шаблон/public/povtor/
 .obnovleno
+
+# свежий yt-dlp на Python 3.12, когда системный Python 3.9 (ставит install.py)
+.venv-yt/
+.uv-python/

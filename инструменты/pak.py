@@ -57,7 +57,8 @@ def ytdlp():
     e = os.environ.get("YTDLP", "").strip()
     if e:
         return os.path.expanduser(e)
-    return tool("yt-dlp")
+    svezhiy = ROOT / ".venv-yt" / ("Scripts" if WIN else "bin") / ("yt-dlp.exe" if WIN else "yt-dlp")
+    return str(svezhiy) if svezhiy.exists() else tool("yt-dlp")
 
 
 def run(cmd, **kw):

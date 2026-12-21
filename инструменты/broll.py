@@ -30,6 +30,7 @@ import argparse, json, pathlib, re, subprocess, sys, time, urllib.error, urllib.
 import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import _env
 YTDLP = _env.ytdlp()
 COOKIES = _env.cookies()
+JS = None  # флаг Node для yt-dlp, считается при первом скачивании
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 
 
@@ -66,20 +67,33 @@ def yt_search(query, n, max_dur=1200):
             continue
         if 15 <= dur <= max_dur and not any(b in title.lower() for b in BAD):
             res.append((vid, dur, title))
+    if not res:
+        print("  - YouTube: ничего не подошло (нужны ролики от 15 с до 20 мин). Уточни запрос, добавь footage / b-roll, или возьми кусок: ytcut ID OUT --at N", file=sys.stderr)
     return res[:n]
 
 
 def yt_cut(vid, out, at, length):
     out = pathlib.Path(out)
     tmp = out.with_suffix(".src.mp4")
-    r = subprocess.run([YTDLP, "-q", "--no-warnings", *(["--cookies", COOKIES] if COOKIES else []),
+    global JS
+    if JS is None:
+        JS = _env.yt_js(YTDLP)
+    cmd = [YTDLP, "-q", "--no-warnings", *JS, *(["--cookies", COOKIES] if COOKIES else []),
                         # лучшее по разрешению до 1080p в любом контейнере (mp4-фильтр отдавал 240p)
                         "-f", "bv*/b", "-S", "res:1080",
                         "--download-sections", f"*{at:.1f}-{at + length:.1f}",
                         "--force-keyframes-at-cuts", "-o", str(tmp),
-                        f"https://www.youtube.com/watch?v={vid}"], capture_output=True, text=True)
+                        f"https://www.youtube.com/watch?v={vid}"]
+    for _ in range(2):  # YouTube иногда обрывает кусок или отдаёт пустой файл — вторая попытка обычно проходит
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if tmp.exists() and not height(tmp):
+            tmp.unlink()
+        if tmp.exists() or "needs to be reloaded" in r.stderr or "not a bot" in r.stderr:
+            break
     if not tmp.exists():
-        print(f"  ! {vid}: {r.stderr.strip()[-200:]}", file=sys.stderr)
+        print(f"  ! {vid}: {r.stderr.strip()[-200:] or 'пустой кусок, бери другой клип'}", file=sys.stderr)
+        if "needs to be reloaded" in r.stderr:
+            print("  ! yt-dlp устарел (Python 3.9): запусти install.py монтажа ещё раз — он поставит свежий в .venv-yt", file=sys.stderr)
         return False
     # только видео, без звука; ровный кадр 25 fps — Remotion так быстрее
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(tmp), "-an", "-r", "25",

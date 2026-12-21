@@ -13,11 +13,11 @@
 переходы — последних 2. Так монтаж не надоедает (Боб, 09.11.2026).
 Пак монтажёра поставлен (внешнее/пак) — рецепт сам берёт переход, засветку и текстуру из пака и кладёт их в public/pak ролика.
 """
-import json, pathlib, random, re, shutil, subprocess, sys, time
+import json, os, pathlib, random, re, shutil, subprocess, sys, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HIST = ROOT / "рецепты.json"
-BRAND = ROOT / "обложка-бренд.json"
+BRAND = pathlib.Path(os.environ["OBLOZHKA_BREND"]).expanduser() if os.environ.get("OBLOZHKA_BREND") else ROOT / "обложка-бренд.json"  # клиент продюсера — свой файл
 KIT = ROOT / "шаблон" / "src" / "kit" / "vary"
 
 S, M, E = "spokoyno", "sredne", "dinamichno"
